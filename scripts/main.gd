@@ -5,6 +5,7 @@ const SPAWN := Vector3(0, 1.0, 4)
 
 var _xr: XRInterface
 var _use_xr := false
+var _vr_problem := ""
 
 @onready var player: ArmPlayer = $Player
 @onready var desktop: DesktopInput = $DesktopInput
@@ -17,13 +18,15 @@ var _use_xr := false
 
 func _ready() -> void:
 	_xr = XRServer.find_interface("OpenXR")
-	_use_xr = _xr != null and _xr.is_initialized()
+	# Godot normally starts OpenXR before this scene loads. If not, try once more.
+	_use_xr = _xr != null and (_xr.is_initialized() or _xr.initialize())
 	if _use_xr:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		get_viewport().use_xr = true
 		_xr.connect("session_begun", _on_session_begun)
 	elif OS.has_feature("android"):
-		push_error("OpenXR didn't start. Check the Quest export setup in the README.")
+		_vr_problem = _describe_vr_problem()
+		push_error(_vr_problem)
 	else:
 		print("No headset found. Using desktop controls.")
 	$DesktopHud.visible = not _use_xr
@@ -51,6 +54,17 @@ func _physics_process(delta: float) -> void:
 	if player.global_position.y < -5.0 or _wants_restart():
 		player.teleport(SPAWN)
 	_update_labels()
+
+
+## Details to show on a headset, where the log is awkward to reach.
+func _describe_vr_problem() -> String:
+	return "VR didn't start.\nOpenXR: %s\nOpenXR setting: %s\nGodot %s, %s, %s\n\n" % [
+		"missing from this Godot" if _xr == null else "found, but failed to start",
+		"on" if ProjectSettings.get_setting("xr/openxr/enabled", false) else "off",
+		Engine.get_version_info()["string"],
+		RenderingServer.get_current_rendering_method(),
+		OS.get_model_name(),
+	]
 
 
 func _wants_restart() -> bool:
@@ -90,7 +104,8 @@ func _update_labels() -> void:
 	]
 	wrist_label.text = stats
 	screen_label.text = (
-		stats
+		_vr_problem
+		+ stats
 		+ "\n\nMouse: look   W: run   Space: push down with both hands"
 		+ "\nLeft / right mouse: reach that hand forward"
 		+ "\nShift: grip   R: restart   Esc: free the mouse"
