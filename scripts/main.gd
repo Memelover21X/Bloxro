@@ -1,0 +1,89 @@
+extends Node3D
+## Starts VR, or falls back to desktop controls, and feeds poses to the player.
+
+const SPAWN := Vector3(0, 1.0, 4)
+
+var _xr: XRInterface
+var _use_xr := false
+
+@onready var player: ArmPlayer = $Player
+@onready var desktop: DesktopInput = $DesktopInput
+@onready var camera: XRCamera3D = $Player/XROrigin3D/XRCamera3D
+@onready var left_controller: XRController3D = $Player/XROrigin3D/LeftController
+@onready var right_controller: XRController3D = $Player/XROrigin3D/RightController
+@onready var wrist_label: Label3D = $Player/LeftHand/WristLabel
+@onready var screen_label: Label = $DesktopHud/Label
+
+
+func _ready() -> void:
+	_xr = XRServer.find_interface("OpenXR")
+	_use_xr = _xr != null and _xr.is_initialized()
+	if _use_xr:
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		get_viewport().use_xr = true
+		_xr.connect("session_begun", _on_session_begun)
+	else:
+		print("No headset found. Using desktop controls.")
+	$DesktopHud.visible = not _use_xr
+	player.hand_touched.connect(_on_hand_touched)
+	player.teleport(SPAWN)
+
+
+func _physics_process(delta: float) -> void:
+	if _use_xr:
+		player.turn(right_controller.get_vector2("primary").x, delta)
+		player.step(
+			delta,
+			camera.transform,
+			left_controller.position,
+			right_controller.position,
+			left_controller.get_float("grip") > 0.5,
+			right_controller.get_float("grip") > 0.5
+		)
+		_pulse_failing_grip()
+	else:
+		desktop.update(delta)
+		camera.transform = desktop.head
+		player.step(delta, desktop.head, desktop.left, desktop.right, desktop.grip, desktop.grip)
+
+	if player.global_position.y < -5.0 or Input.is_physical_key_pressed(KEY_R):
+		player.teleport(SPAWN)
+	_update_labels()
+
+
+## Run physics once per displayed frame, so hands don't stutter in the headset.
+func _on_session_begun() -> void:
+	var rate: float = _xr.call("get_display_refresh_rate")
+	if rate > 0.0:
+		Engine.physics_ticks_per_second = roundi(rate)
+
+
+func _on_hand_touched(is_left: bool, strength: float) -> void:
+	if _use_xr:
+		var controller := left_controller if is_left else right_controller
+		controller.trigger_haptic_pulse("haptic", 0.0, strength, 0.04, 0.0)
+
+
+func _pulse_failing_grip() -> void:
+	if not player.is_gripping() or player.grip_left > 0.3:
+		return
+	# Pulses speed up as the meter runs out.
+	var interval := 4 + int(player.grip_left * 80.0)
+	if Engine.get_physics_frames() % interval == 0:
+		for controller: XRController3D in [left_controller, right_controller]:
+			controller.trigger_haptic_pulse("haptic", 0.0, 0.5, 0.03, 0.0)
+
+
+func _update_labels() -> void:
+	var stats := "%.1f m/s\nheight %.1f m\ngrip %d%%" % [
+		player.get_travel_speed(),
+		player.global_position.y,
+		roundi(player.grip_left * 100.0),
+	]
+	wrist_label.text = stats
+	screen_label.text = (
+		stats
+		+ "\n\nMouse: look   W: run   Space: push down with both hands"
+		+ "\nLeft / right mouse: reach that hand forward"
+		+ "\nShift: grip   R: restart   Esc: free the mouse"
+	)

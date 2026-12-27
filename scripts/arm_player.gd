@@ -1,0 +1,332 @@
+class_name ArmPlayer
+extends CharacterBody3D
+## Legless player moved entirely by its arms.
+##
+## This node's origin is the player's head. The hands are solid: when one is
+## blocked by the world, the body moves the opposite way. step() takes poses
+## in tracking space, so a headset, the desktop controls and the tests all use
+## the same movement code.
+
+signal hand_touched(is_left: bool, strength: float)
+
+const CLIMBABLE_MASK := 4
+
+@export_group("Speed")
+## Speed limit when pushing off a surface, in m/s.
+@export var max_push_speed := 7.0
+## Speed limit when letting go of a climbing grip, in m/s.
+@export var max_fling_speed := 8.0
+## Boost applied to the push speed when the last hand leaves a surface.
+@export var push_multiplier := 1.1
+## Slower releases than this just drop the player.
+@export var min_push_speed := 0.5
+@export var gravity := 9.8
+@export var terminal_speed := 20.0
+## How quickly the body slows while it slides on the ground, in m/s².
+@export var ground_drag := 4.0
+
+@export_group("Arms")
+@export var max_reach := 1.0
+## How close a hand must be to a climbable wall to grab it, in metres.
+@export var grab_margin := 0.05
+## A hand held back further than this lets go and returns to the controller.
+@export var unstick_distance := 0.6
+
+@export_group("Grip meter")
+@export var grip_seconds := 15.0
+@export var grip_refill_seconds := 3.0
+
+@export_group("Turning")
+@export var smooth_turn := false
+@export var snap_degrees := 45.0
+@export var smooth_degrees_per_second := 120.0
+
+
+class Hand:
+	extends RefCounted
+	var body: CharacterBody3D
+	var shape: SphereShape3D
+	var material: StandardMaterial3D
+	var side := 1.0
+	var local := Vector3.ZERO
+	var wants_grip := false
+	var gripping := false
+	var touching := false
+	var on_floor := false
+	var target := Vector3.ZERO
+	var correction := Vector3.ZERO
+
+
+## Remaining grip, from 0 to 1.
+var grip_left := 1.0
+## True after the meter empties, until it is full again.
+var exhausted := false
+var grounded := false
+var left := Hand.new()
+var right := Hand.new()
+
+var _hands: Array[Hand] = []
+var _samples: Array[Vector3] = []
+var _last_head := Vector3.ZERO
+var _head_basis := Basis.IDENTITY
+var _has_head := false
+var _was_touching := false
+var _was_gripping := false
+var _turn_ready := true
+
+@onready var origin: XROrigin3D = $XROrigin3D
+
+
+func _ready() -> void:
+	_setup_hand(left, $LeftHand, -1.0)
+	_setup_hand(right, $RightHand, 1.0)
+	_hands = [left, right]
+
+
+## Moves the player by one physics tick. All poses are in tracking space.
+func step(
+	delta: float,
+	head: Transform3D,
+	left_position: Vector3,
+	right_position: Vector3,
+	left_grip: bool,
+	right_grip: bool
+) -> void:
+	left.local = left_position
+	right.local = right_position
+	left.wants_grip = left_grip
+	right.wants_grip = right_grip
+	_head_basis = head.basis
+
+	var first_step := not _has_head
+	var head_motion := Vector3.ZERO
+	if _has_head:
+		head_motion = origin.basis * (head.origin - _last_head)
+		if head_motion.length() > 0.5:
+			head_motion = Vector3.ZERO  # The headset was recentred.
+	_last_head = head.origin
+	_has_head = true
+	if first_step:
+		_reset_hands()
+
+	velocity.y = maxf(velocity.y - gravity * delta, -terminal_speed)
+
+	# 1. Move the hands to where they would end up, and see what blocks them.
+	var predicted := global_position + velocity * delta + head_motion
+	var push := Vector3.ZERO
+	var touching_count := 0
+	for hand in _hands:
+		_update_hand(hand, predicted)
+		if hand.touching:
+			push += hand.correction
+			touching_count += 1
+	if touching_count > 0:
+		push /= touching_count
+
+	# 2. Move the body, including whatever the blocked hands push it by.
+	var drive := _move_body(velocity * delta + push, head_motion)
+
+	# 3. Hands that are free follow the body to its real position.
+	for hand in _hands:
+		hand.target = _hand_target(hand, global_position)
+		if not hand.touching:
+			hand.body.move_and_collide(hand.target - hand.body.global_position)
+		if hand.body.global_position.distance_to(hand.target) > unstick_distance:
+			hand.gripping = false
+			_reset_hand(hand)
+
+	_update_velocity(drive, delta, touching_count > 0)
+	_update_grip_meter(delta)
+	_place_origin()
+
+
+## Turns the player around their own head. `stick` is the thumbstick's x axis.
+func turn(stick: float, delta: float) -> void:
+	# Turning would drag the body around a gripped hand, so it waits.
+	if left.gripping or right.gripping:
+		return
+	var degrees := 0.0
+	if smooth_turn:
+		if absf(stick) > 0.2:
+			degrees = -stick * smooth_degrees_per_second * delta
+	elif absf(stick) > 0.7:
+		if _turn_ready:
+			degrees = -signf(stick) * snap_degrees
+			_turn_ready = false
+	elif absf(stick) < 0.4:
+		_turn_ready = true
+	if is_zero_approx(degrees):
+		return
+	origin.basis = Basis(Vector3.UP, deg_to_rad(degrees)) * origin.basis
+	_place_origin()
+	_reset_hands()
+
+
+## Puts the player at `head_position`, standing still with a full grip meter.
+func teleport(head_position: Vector3) -> void:
+	global_position = head_position
+	velocity = Vector3.ZERO
+	grip_left = 1.0
+	exhausted = false
+	grounded = false
+	_was_touching = false
+	_was_gripping = false
+	_samples.clear()
+	_place_origin()
+	_reset_hands()
+
+
+## The speed the player is really moving at, including while climbing.
+func get_travel_speed() -> float:
+	return 0.0 if _samples.is_empty() else _samples[-1].length()
+
+
+func is_gripping() -> bool:
+	return left.gripping or right.gripping
+
+
+func _setup_hand(hand: Hand, body: CharacterBody3D, side: float) -> void:
+	hand.body = body
+	hand.side = side
+	hand.shape = (body.get_node("Shape") as CollisionShape3D).shape as SphereShape3D
+	hand.material = StandardMaterial3D.new()
+	hand.material.emission_enabled = true
+	(body.get_node("Mesh") as MeshInstance3D).material_override = hand.material
+	body.global_position = global_position
+
+
+func _update_hand(hand: Hand, head_position: Vector3) -> void:
+	var was_touching := hand.touching
+	hand.target = _hand_target(hand, head_position)
+	hand.touching = false
+	hand.on_floor = false
+	hand.correction = Vector3.ZERO
+
+	if hand.gripping and (not hand.wants_grip or exhausted):
+		hand.gripping = false
+
+	if not hand.gripping:
+		var hit := hand.body.move_and_collide(hand.target - hand.body.global_position)
+		if hit:
+			hand.touching = true
+			hand.on_floor = hit.get_normal().y > 0.7
+			# Surfaces can let a pressed hand slide. See level.gd.
+			var slip: float = hit.get_collider().get_meta("slip", 0.03)
+			hand.body.move_and_collide(hit.get_remainder().slide(hit.get_normal()) * slip)
+		if hand.wants_grip and not exhausted and _can_grab(hand):
+			hand.gripping = true
+
+	if hand.gripping:
+		hand.touching = true
+	if hand.touching:
+		hand.correction = hand.body.global_position - hand.target
+		if not was_touching:
+			var strength := clampf(hand.correction.length() / 0.05, 0.2, 1.0)
+			hand_touched.emit(hand == left, strength)
+
+
+func _can_grab(hand: Hand) -> bool:
+	var reach := SphereShape3D.new()
+	reach.radius = hand.shape.radius + grab_margin
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = reach
+	query.transform = Transform3D(Basis.IDENTITY, hand.body.global_position)
+	query.collision_mask = CLIMBABLE_MASK
+	return not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+
+
+## Where the controller is in the world, limited to the longest allowed arm.
+func _hand_target(hand: Hand, head_position: Vector3) -> Vector3:
+	var target := head_position + origin.basis * (hand.local - _last_head)
+	var sideways := origin.basis * _head_basis.x
+	sideways.y = 0.0
+	var shoulder := head_position + Vector3.DOWN * 0.2
+	shoulder += sideways.normalized() * 0.18 * hand.side
+	return shoulder + (target - shoulder).limit_length(max_reach)
+
+
+## Slides the body through the world. Returns the part of `drive` that wasn't
+## blocked. Head movement is left out so that ducking can't launch the player.
+func _move_body(drive: Vector3, head_motion: Vector3) -> Vector3:
+	var motion := drive + head_motion
+	grounded = false
+	for i in 4:
+		var hit := move_and_collide(motion)
+		if hit == null:
+			break
+		var normal := hit.get_normal()
+		if normal.y > 0.7:
+			grounded = true
+		if drive.dot(normal) < 0.0:
+			drive = drive.slide(normal)
+		motion = hit.get_remainder().slide(normal)
+	return drive
+
+
+func _update_velocity(drive: Vector3, delta: float, touching: bool) -> void:
+	_samples.append(drive / delta)
+	if _samples.size() > 6:
+		_samples.pop_front()
+
+	if touching:
+		# The hands are in charge, so nothing coasts until they let go.
+		velocity = Vector3.ZERO
+	elif _was_touching:
+		velocity = _release_velocity()
+	else:
+		velocity = drive / delta
+		if grounded:
+			var slide := Vector3(velocity.x, 0.0, velocity.z)
+			slide = slide.move_toward(Vector3.ZERO, ground_drag * delta)
+			velocity = Vector3(slide.x, velocity.y, slide.z)
+	_was_touching = touching
+	_was_gripping = is_gripping()
+
+
+func _release_velocity() -> Vector3:
+	var average := Vector3.ZERO
+	for sample in _samples:
+		average += sample
+	average /= _samples.size()
+	if average.length() < min_push_speed:
+		return Vector3.ZERO
+	var limit := max_fling_speed if _was_gripping else max_push_speed
+	return (average * push_multiplier).limit_length(limit)
+
+
+func _update_grip_meter(delta: float) -> void:
+	var resting := grounded or left.on_floor or right.on_floor
+	if resting:
+		grip_left = minf(grip_left + delta / grip_refill_seconds, 1.0)
+	elif is_gripping():
+		grip_left = maxf(grip_left - delta / grip_seconds, 0.0)
+	if grip_left <= 0.0:
+		exhausted = true
+	elif grip_left >= 1.0:
+		exhausted = false
+
+	var glow := Color.RED.lerp(Color.GREEN, grip_left)
+	for hand in _hands:
+		hand.material.albedo_color = glow.darkened(0.5)
+		hand.material.emission = glow
+		hand.material.emission_energy_multiplier = 1.5 if hand.gripping else 0.4
+
+
+## Keeps the tracked camera exactly on this body.
+func _place_origin() -> void:
+	origin.position = -(origin.basis * _last_head)
+
+
+func _reset_hands() -> void:
+	for hand in _hands:
+		_reset_hand(hand)
+
+
+## Brings a hand back to its controller, starting at the head so that it can't
+## end up on the far side of a wall.
+func _reset_hand(hand: Hand) -> void:
+	hand.gripping = false
+	hand.touching = false
+	hand.target = _hand_target(hand, global_position)
+	hand.body.global_position = global_position
+	hand.body.move_and_collide(hand.target - global_position)
