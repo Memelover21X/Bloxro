@@ -59,6 +59,11 @@ and [Exporting for Android](https://docs.godotengine.org/en/stable/tutorials/exp
 Select the root of `scenes/player.tscn` to change speeds, reach and grip time in
 the Inspector. The movement code is in `scripts/arm_player.gd`.
 
+## Versions
+
+Each version sent out for testing gets the next number, shown in Godot's project
+list and in the game. Set it with `tools/set_version.sh <number>`.
+
 ## Tests
 
     godot --headless --path . --import

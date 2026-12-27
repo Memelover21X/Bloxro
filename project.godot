@@ -3,9 +3,9 @@ config_version=5
 
 [application]
 
-config/name="Bloxro"
+config/name="Bloxro v5"
 run/main_scene="res://scenes/main.tscn"
-config/version="0.1.0"
+config/version="5"
 config/features=PackedStringArray("4.4", "GL Compatibility")
 
 [layer_names]

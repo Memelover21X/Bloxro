@@ -97,7 +97,8 @@ func _pulse_failing_grip() -> void:
 
 
 func _update_labels() -> void:
-	var stats := "%.1f m/s\nheight %.1f m\ngrip %d%%" % [
+	var stats := "Bloxro v%s\n%.1f m/s\nheight %.1f m\ngrip %d%%" % [
+		ProjectSettings.get_setting("application/config/version", "?"),
 		player.get_travel_speed(),
 		player.global_position.y,
 		roundi(player.grip_left * 100.0),
