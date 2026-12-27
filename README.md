@@ -18,11 +18,41 @@ There is no multiplayer or combat yet.
 | Climb | Hold grip on an orange wall, pull down | Hold Shift, reach, let go of the mouse |
 | Fling | Let go of the grip while pulling | Let go of Shift while pulling |
 | Turn | Right thumbstick | Mouse |
-| Restart | - | R |
+| Restart | B button | R |
 
 The hands glow green to red as the grip meter runs out. Blue walls are slick and
-can't be grabbed. Running straight on a Quest also needs Godot's Android export
-setup and the OpenXR Vendors plugin, which aren't included yet.
+can't be grabbed.
+
+## Run it on a Quest over USB
+
+The "Meta Quest" export preset is included. It covers Quest 2, 3 and Pro.
+
+Set up once:
+
+1. **Headset:** turn on developer mode for it in the Meta Horizon phone app. On
+   Windows, also install Meta's ADB driver.
+2. **Computer:** install OpenJDK 17 and Android Studio, and open Android Studio
+   once so that it installs the Android SDK.
+3. **Godot:** in Editor Settings > Export > Android, set the Java SDK path and
+   the Android SDK path (the folder that contains `platform-tools`).
+4. **Export templates:** Editor > Manage Export Templates > Download and Install.
+5. **Quest plugin:** search for "OpenXR vendors" in Godot's asset library tab.
+   Install the version that matches your Godot, then restart the editor.
+6. **Build template:** Project > Install Android Build Template.
+
+Then, each time:
+
+1. Plug in the headset, put it on and accept "Allow USB debugging".
+2. Click the remote deploy button near the play button at the top right of
+   Godot, and pick your Quest. The game installs and starts by itself.
+
+The first build is slow. If the headset isn't offered, run `adb devices`: it
+should be listed as `device`, not `unauthorized`. If the game opens as a flat
+window, check that step 5 is done and that Project > Export > Meta Quest shows
+XR Mode as OpenXR and the Meta plugin as enabled.
+
+More detail: [Deploying to Android](https://docs.godotengine.org/en/stable/tutorials/xr/deploying_to_android.html)
+and [Exporting for Android](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_android.html).
 
 ## Tuning
 

@@ -22,6 +22,8 @@ func _ready() -> void:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		get_viewport().use_xr = true
 		_xr.connect("session_begun", _on_session_begun)
+	elif OS.has_feature("android"):
+		push_error("OpenXR didn't start. Check the Quest export setup in the README.")
 	else:
 		print("No headset found. Using desktop controls.")
 	$DesktopHud.visible = not _use_xr
@@ -46,9 +48,15 @@ func _physics_process(delta: float) -> void:
 		camera.transform = desktop.head
 		player.step(delta, desktop.head, desktop.left, desktop.right, desktop.grip, desktop.grip)
 
-	if player.global_position.y < -5.0 or Input.is_physical_key_pressed(KEY_R):
+	if player.global_position.y < -5.0 or _wants_restart():
 		player.teleport(SPAWN)
 	_update_labels()
+
+
+func _wants_restart() -> bool:
+	if _use_xr:
+		return right_controller.is_button_pressed("by_button")
+	return Input.is_physical_key_pressed(KEY_R)
 
 
 ## Run physics once per displayed frame, so hands don't stutter in the headset.
