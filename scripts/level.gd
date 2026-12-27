@@ -9,6 +9,8 @@ const COLORS := {
 	Surface.CLIMBABLE: Color(0.85, 0.42, 0.12),
 	Surface.SLICK: Color(0.35, 0.65, 0.9),
 }
+## The mirror faces +X, next to where the player starts.
+const MIRROR_X := -3.0
 ## How much of a sideways push slides off, instead of moving the player.
 const SLIP := {Surface.NORMAL: 0.03, Surface.CLIMBABLE: 0.03, Surface.SLICK: 0.8}
 
@@ -19,6 +21,7 @@ func _ready() -> void:
 	_build_wall_jump_corridor()
 	_build_fling_course()
 	_build_slick_wall()
+	_build_mirror()
 
 
 ## Adds a solid box. `base` is the middle of its underside.
@@ -93,6 +96,17 @@ func _build_fling_course() -> void:
 func _build_slick_wall() -> void:
 	add_box(Vector3(12, 0, 8), Vector3(6, 6, 1), Surface.SLICK)
 	_add_sign("SLICK\nYou can push off this, but not grab it", Vector3(12, 1.6, 8.6), 0.0)
+
+
+## Only a frame: main.gd stands a mirrored copy of the player behind it.
+func _build_mirror() -> void:
+	add_box(Vector3(MIRROR_X, 0, 2.7), Vector3(0.15, 2.4, 0.15))
+	add_box(Vector3(MIRROR_X, 0, 5.3), Vector3(0.15, 2.4, 0.15))
+	add_box(Vector3(MIRROR_X, 2.4, 4), Vector3(0.15, 0.15, 2.75))
+	# An unseen pane stops players from climbing through.
+	var pane := add_box(Vector3(MIRROR_X, 0, 4), Vector3(0.05, 2.4, 2.5), Surface.SLICK)
+	(pane.get_child(1) as MeshInstance3D).visible = false
+	_add_sign("MIRROR", Vector3(MIRROR_X + 0.1, 2.75, 4), PI / 2.0)
 
 
 func _add_sign(text: String, at: Vector3, yaw: float) -> void:

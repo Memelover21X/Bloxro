@@ -56,7 +56,7 @@ and [Exporting for Android](https://docs.godotengine.org/en/stable/tutorials/exp
 
 ## Tuning
 
-Select the root of `scenes/player.tscn` to change speeds, reach and grip time in
+Select the root of `scenes/player.tscn` to change speeds, `Arm Scale` and grip time in
 the Inspector. The movement code is in `scripts/arm_player.gd`.
 
 ## Versions

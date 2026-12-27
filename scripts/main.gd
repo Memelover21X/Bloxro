@@ -6,6 +6,7 @@ const SPAWN := Vector3(0, 1.0, 4)
 var _xr: XRInterface
 var _use_xr := false
 var _vr_problem := ""
+var _reflection := MonkeyAvatar.new()
 
 @onready var player: ArmPlayer = $Player
 @onready var desktop: DesktopInput = $DesktopInput
@@ -31,6 +32,8 @@ func _ready() -> void:
 		print("No headset found. Using desktop controls.")
 	$DesktopHud.visible = not _use_xr
 	player.hand_touched.connect(_on_hand_touched)
+	add_child(_reflection)
+	_reflection.set_hand_materials(player.left.material, player.right.material)
 	player.teleport(SPAWN)
 
 
@@ -53,7 +56,29 @@ func _physics_process(delta: float) -> void:
 
 	if player.global_position.y < -5.0 or _wants_restart():
 		player.teleport(SPAWN)
+	_update_reflection()
 	_update_labels()
+
+
+## Poses the copy behind the mirror frame, while the player stands near it.
+func _update_reflection() -> void:
+	var head := player.get_head()
+	var gap := head.origin.x - GreyboxLevel.MIRROR_X
+	_reflection.visible = gap > 0.0 and gap < 5.0 and absf(head.origin.z - 4.0) < 2.5
+	if not _reflection.visible:
+		return
+	var flip := Vector3(-1, 1, 1)
+	var facing := Basis.looking_at(-head.basis.z * flip, head.basis.y * flip)
+	# A reflection's left hand is the player's right hand.
+	_reflection.pose(
+		Transform3D(facing, _mirrored(head.origin)),
+		_mirrored(player.right.body.global_position),
+		_mirrored(player.left.body.global_position)
+	)
+
+
+func _mirrored(point: Vector3) -> Vector3:
+	return Vector3(2.0 * GreyboxLevel.MIRROR_X - point.x, point.y, point.z)
 
 
 ## Details to show on a headset, where the log is awkward to reach.

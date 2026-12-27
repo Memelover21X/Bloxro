@@ -44,6 +44,6 @@ func _goal(side: float, button: MouseButton) -> Vector3:
 	if Input.is_physical_key_pressed(KEY_W):
 		# Alternate arms: front to back along the ground, then lifted forward.
 		var angle := _phase + (PI if side > 0.0 else 0.0)
-		var stroke := Vector3(0.25 * side, -0.62 - 0.12 * sin(angle), -0.4 * cos(angle))
+		var stroke := Vector3(0.25 * side, -0.53 - 0.1 * sin(angle), -0.35 * cos(angle))
 		return head.origin + facing * stroke
 	return head.origin + facing * Vector3(0.25 * side, -0.45, -0.25)

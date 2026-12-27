@@ -10,6 +10,8 @@ extends CharacterBody3D
 signal hand_touched(is_left: bool, strength: float)
 
 const CLIMBABLE_MASK := 4
+## Only the player's own head is on this layer, which their camera skips.
+const OWN_HEAD_LAYER := 2
 
 @export_group("Speed")
 ## Speed limit when pushing off a surface, in m/s.
@@ -26,11 +28,14 @@ const CLIMBABLE_MASK := 4
 @export var ground_drag := 4.0
 
 @export_group("Arms")
-@export var max_reach := 1.0
+## In-game arm length compared with the player's real arms.
+@export var arm_scale := 1.3
+## Longest allowed arm, from shoulder to hand, in metres.
+@export var max_reach := 1.4
 ## How close a hand must be to a climbable wall to grab it, in metres.
 @export var grab_margin := 0.05
 ## A hand held back further than this lets go and returns to the controller.
-@export var unstick_distance := 0.6
+@export var unstick_distance := 0.8
 
 @export_group("Grip meter")
 @export var grip_seconds := 15.0
@@ -64,6 +69,7 @@ var exhausted := false
 var grounded := false
 var left := Hand.new()
 var right := Hand.new()
+var avatar := MonkeyAvatar.new()
 
 var _hands: Array[Hand] = []
 var _samples: Array[Vector3] = []
@@ -81,6 +87,9 @@ func _ready() -> void:
 	_setup_hand(left, $LeftHand, -1.0)
 	_setup_hand(right, $RightHand, 1.0)
 	_hands = [left, right]
+	avatar.head_layer = OWN_HEAD_LAYER
+	add_child(avatar)
+	avatar.set_hand_materials(left.material, right.material)
 
 
 ## Moves the player by one physics tick. All poses are in tracking space.
@@ -138,6 +147,7 @@ func step(
 	_update_velocity(drive, delta, touching_count > 0)
 	_update_grip_meter(delta)
 	_place_origin()
+	avatar.pose(get_head(), left.body.global_position, right.body.global_position)
 
 
 ## Turns the player around their own head. `stick` is the thumbstick's x axis.
@@ -181,6 +191,11 @@ func get_travel_speed() -> float:
 	return 0.0 if _samples.is_empty() else _samples[-1].length()
 
 
+## Where the player's head is and faces, in the world.
+func get_head() -> Transform3D:
+	return Transform3D(origin.basis * _head_basis, global_position)
+
+
 func is_gripping() -> bool:
 	return left.gripping or right.gripping
 
@@ -191,7 +206,6 @@ func _setup_hand(hand: Hand, body: CharacterBody3D, side: float) -> void:
 	hand.shape = (body.get_node("Shape") as CollisionShape3D).shape as SphereShape3D
 	hand.material = StandardMaterial3D.new()
 	hand.material.emission_enabled = true
-	(body.get_node("Mesh") as MeshInstance3D).material_override = hand.material
 	body.global_position = global_position
 
 
@@ -235,14 +249,15 @@ func _can_grab(hand: Hand) -> bool:
 	return not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
 
-## Where the controller is in the world, limited to the longest allowed arm.
+## Where the hand should be in the world: the controller's position, stretched
+## away from the shoulder and limited to the longest allowed arm.
 func _hand_target(hand: Hand, head_position: Vector3) -> Vector3:
 	var target := head_position + origin.basis * (hand.local - _last_head)
 	var sideways := origin.basis * _head_basis.x
 	sideways.y = 0.0
-	var shoulder := head_position + Vector3.DOWN * 0.2
-	shoulder += sideways.normalized() * 0.18 * hand.side
-	return shoulder + (target - shoulder).limit_length(max_reach)
+	var shoulder := head_position + Vector3.DOWN * MonkeyAvatar.SHOULDER_DROP
+	shoulder += sideways.normalized() * MonkeyAvatar.SHOULDER_WIDTH * hand.side
+	return shoulder + ((target - shoulder) * arm_scale).limit_length(max_reach)
 
 
 ## Slides the body through the world. Returns the part of `drive` that wasn't
