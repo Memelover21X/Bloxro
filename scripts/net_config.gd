@@ -2,8 +2,8 @@ class_name NetConfig
 extends RefCounted
 ## Where the online relay lives. See server/README.md for setting one up.
 
-## For example "wss://bloxro-relay.your-name.workers.dev". Empty means offline.
-const ADDRESS := ""
+## For example "wss://bloxro-relay.example.workers.dev". Empty means offline.
+const ADDRESS := "wss://bloxro.tmclauncher.co.uk"
 
 
 static func is_set_up() -> bool:
