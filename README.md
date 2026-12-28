@@ -2,7 +2,8 @@
 
 A VR game where legless players chase each other around a map, using their arms
 to run, climb and fight. This is the movement prototype, made in Godot 4.4+.
-There is no multiplayer or combat yet.
+There is no
+multiplayer yet, but friendly bots play alongside you while a brute hunts you all.
 
 ## Try it
 
@@ -54,6 +55,14 @@ XR Mode as OpenXR and the Meta plugin as enabled.
 More detail: [Deploying to Android](https://docs.godotengine.org/en/stable/tutorials/xr/deploying_to_android.html)
 and [Exporting for Android](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_android.html).
 
+## The brute
+
+It sleeps for 20 seconds, then hunts you and the friendly bots. It is faster than
+you, but it roars first, tires after 6 seconds, climbs slowly and can't fit through
+tunnels, crawl holes or the wall-jump corridor. If it grabs you, shake your hands to
+break free. Turn off `Brute Enabled` on the root of `scenes/main.tscn` to practise
+without it. Its timings are at the top of `scripts/brute_bot.gd`.
+
 ## Tuning
 
 Select the root of `scenes/player.tscn` to change speeds, `Arm Scale` and grip time in
@@ -68,3 +77,4 @@ list and in the game. Set it with `tools/set_version.sh <number>`.
 
     godot --headless --path . --import
     godot --headless --path . res://tests/test_movement.tscn
+    godot --headless --path . res://tests/test_bots.tscn

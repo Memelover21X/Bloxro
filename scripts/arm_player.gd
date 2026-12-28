@@ -8,10 +8,14 @@ extends CharacterBody3D
 ## the same movement code.
 
 signal hand_touched(is_left: bool, strength: float)
+signal hurt
+signal died
 
 const CLIMBABLE_MASK := 4
 ## Only the player's own head is on this layer, which their camera skips.
 const OWN_HEAD_LAYER := 2
+## Push speed is averaged over this many ticks, to steady it.
+const SAMPLE_COUNT := 6
 
 @export_group("Speed")
 ## Speed limit when pushing off a surface, in m/s.
@@ -70,6 +74,13 @@ var grounded := false
 var left := Hand.new()
 var right := Hand.new()
 var avatar := MonkeyAvatar.new()
+var health := Health.new()
+var alive := true
+## True while the brute is holding the player at `hold_point`.
+var held := false
+var hold_point := Vector3.ZERO
+## How close the player is to breaking free, from 0 to 1.
+var struggle := 0.0
 
 var _hands: Array[Hand] = []
 var _samples: Array[Vector3] = []
@@ -101,6 +112,10 @@ func step(
 	left_grip: bool,
 	right_grip: bool
 ) -> void:
+	health.tick(delta)
+	avatar.set_plates(health.plates)
+	if held and _has_head:
+		_count_shaking(delta, left_position, right_position)
 	left.local = left_position
 	right.local = right_position
 	left.wants_grip = left_grip
@@ -117,6 +132,10 @@ func step(
 	_has_head = true
 	if first_step:
 		_reset_hands()
+
+	if held or not alive:
+		_step_carried(delta, head_motion)
+		return
 
 	velocity.y = maxf(velocity.y - gravity * delta, -terminal_speed)
 
@@ -196,8 +215,82 @@ func get_head() -> Transform3D:
 	return Transform3D(origin.basis * _head_basis, global_position)
 
 
+func hit(plates: int, push: Vector3) -> void:
+	if not alive or health.safe_time > 0.0:
+		return
+	health.lose(plates)
+	hurt.emit()
+	if health.plates <= 0:
+		tear_apart()
+	else:
+		launch(push)
+
+
+func grab() -> void:
+	held = true
+	hold_point = global_position
+	struggle = 0.0
+	hurt.emit()
+
+
+func let_go() -> void:
+	launch(Vector3.ZERO)
+
+
+## Sends the player flying. Touching anything with a hand catches the fall.
+func launch(push: Vector3) -> void:
+	held = false
+	_samples.clear()
+	_was_touching = false
+	_was_gripping = false
+	_reset_hands()
+	velocity = push
+
+
+func tear_apart() -> void:
+	alive = false
+	held = false
+	velocity = Vector3.ZERO
+	avatar.visible = false
+	Debris.burst(get_parent(), global_position, avatar.fur)
+	died.emit()
+
+
+func revive(head_position: Vector3) -> void:
+	alive = true
+	held = false
+	avatar.visible = true
+	health.restore(5.0)
+	teleport(head_position)
+
+
 func is_gripping() -> bool:
 	return left.gripping or right.gripping
+
+
+## While held or dead, only the player's real head movement and the brute's
+## grip move the view, so it stays comfortable.
+func _step_carried(delta: float, head_motion: Vector3) -> void:
+	global_position += head_motion
+	if held and global_position.distance_to(hold_point) > 0.3:
+		global_position = global_position.move_toward(hold_point, 5.0 * delta)
+	velocity = Vector3.ZERO
+	_samples.clear()
+	for hand in _hands:
+		hand.gripping = false
+		hand.touching = false
+		hand.body.global_position = _hand_target(hand, global_position)
+	_place_origin()
+	avatar.pose(get_head(), left.body.global_position, right.body.global_position)
+
+
+## Shaking either hand faster than 1.5 m/s for a second in total breaks free.
+func _count_shaking(delta: float, left_position: Vector3, right_position: Vector3) -> void:
+	var fastest := maxf(
+		left_position.distance_to(left.local), right_position.distance_to(right.local)
+	)
+	if fastest / delta > 1.5:
+		struggle += delta
 
 
 func _setup_hand(hand: Hand, body: CharacterBody3D, side: float) -> void:
@@ -280,7 +373,7 @@ func _move_body(drive: Vector3, head_motion: Vector3) -> Vector3:
 
 func _update_velocity(drive: Vector3, delta: float, touching: bool) -> void:
 	_samples.append(drive / delta)
-	if _samples.size() > 6:
+	if _samples.size() > SAMPLE_COUNT:
 		_samples.pop_front()
 
 	if touching:
@@ -302,7 +395,8 @@ func _release_velocity() -> Vector3:
 	var average := Vector3.ZERO
 	for sample in _samples:
 		average += sample
-	average /= _samples.size()
+	# Ticks that are missing count as standing still, so a brief tap can't launch.
+	average /= SAMPLE_COUNT
 	if average.length() < min_push_speed:
 		return Vector3.ZERO
 	var limit := max_fling_speed if _was_gripping else max_push_speed

@@ -3,17 +3,23 @@ extends Node3D
 
 const SPAWN := Vector3(0, 1.0, 4)
 
+## Turn this off to practise moving without being hunted.
+@export var brute_enabled := true
+
 var _xr: XRInterface
 var _use_xr := false
 var _vr_problem := ""
 var _reflection := MonkeyAvatar.new()
+var _match := BotMatch.new()
 
+@onready var level: GreyboxLevel = $Level
 @onready var player: ArmPlayer = $Player
 @onready var desktop: DesktopInput = $DesktopInput
 @onready var camera: XRCamera3D = $Player/XROrigin3D/XRCamera3D
 @onready var left_controller: XRController3D = $Player/XROrigin3D/LeftController
 @onready var right_controller: XRController3D = $Player/XROrigin3D/RightController
 @onready var wrist_label: Label3D = $Player/LeftHand/WristLabel
+@onready var message_label: Label3D = $Player/XROrigin3D/XRCamera3D/Message
 @onready var screen_label: Label = $DesktopHud/Label
 
 
@@ -34,7 +40,13 @@ func _ready() -> void:
 	player.hand_touched.connect(_on_hand_touched)
 	add_child(_reflection)
 	_reflection.set_hand_materials(player.left.material, player.right.material)
+	player.hurt.connect(_on_player_hurt)
 	player.teleport(SPAWN)
+	_match.level = level
+	_match.player = player
+	_match.player_start = SPAWN
+	_match.brute_enabled = brute_enabled
+	add_child(_match)
 
 
 func _physics_process(delta: float) -> void:
@@ -55,7 +67,7 @@ func _physics_process(delta: float) -> void:
 		player.step(delta, desktop.head, desktop.left, desktop.right, desktop.grip, desktop.grip)
 
 	if player.global_position.y < -5.0 or _wants_restart():
-		player.teleport(SPAWN)
+		player.revive(SPAWN)
 	_update_reflection()
 	_update_labels()
 
@@ -64,11 +76,12 @@ func _physics_process(delta: float) -> void:
 func _update_reflection() -> void:
 	var head := player.get_head()
 	var gap := head.origin.x - GreyboxLevel.MIRROR_X
-	_reflection.visible = gap > 0.0 and gap < 5.0 and absf(head.origin.z - 4.0) < 2.5
+	_reflection.visible = player.alive and gap > 0.0 and gap < 5.0 and absf(head.origin.z - 4.0) < 2.5
 	if not _reflection.visible:
 		return
 	var flip := Vector3(-1, 1, 1)
 	var facing := Basis.looking_at(-head.basis.z * flip, head.basis.y * flip)
+	_reflection.set_plates(player.health.plates)
 	# A reflection's left hand is the player's right hand.
 	_reflection.pose(
 		Transform3D(facing, _mirrored(head.origin)),
@@ -111,6 +124,12 @@ func _on_hand_touched(is_left: bool, strength: float) -> void:
 		controller.trigger_haptic_pulse("haptic", 0.0, strength, 0.04, 0.0)
 
 
+func _on_player_hurt() -> void:
+	if _use_xr:
+		for controller: XRController3D in [left_controller, right_controller]:
+			controller.trigger_haptic_pulse("haptic", 0.0, 1.0, 0.25, 0.0)
+
+
 func _pulse_failing_grip() -> void:
 	if not player.is_gripping() or player.grip_left > 0.3:
 		return
@@ -122,13 +141,15 @@ func _pulse_failing_grip() -> void:
 
 
 func _update_labels() -> void:
-	var stats := "Bloxro v%s\n%.1f m/s\nheight %.1f m\ngrip %d%%" % [
+	var stats := "Bloxro v%s\n%.1f m/s\nheight %.1f m\ngrip %d%%\narmour %d" % [
 		ProjectSettings.get_setting("application/config/version", "?"),
 		player.get_travel_speed(),
 		player.global_position.y,
 		roundi(player.grip_left * 100.0),
+		player.health.plates,
 	]
 	wrist_label.text = stats
+	message_label.text = _match.get_message()
 	screen_label.text = (
 		_vr_problem
 		+ stats

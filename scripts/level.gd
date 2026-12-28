@@ -9,10 +9,23 @@ const COLORS := {
 	Surface.CLIMBABLE: Color(0.85, 0.42, 0.12),
 	Surface.SLICK: Color(0.35, 0.65, 0.9),
 }
+## The room reaches this far from its middle, in metres.
+const HALF_SIZE := 28.0
+const CELL := 0.5
+## Low enough for players and friendly bots, too low for the brute.
+const CRAWL_HEIGHT := 1.3
 ## The mirror faces +X, next to where the player starts.
 const MIRROR_X := -3.0
 ## How much of a sideways push slides off, instead of moving the player.
 const SLIP := {Surface.NORMAL: 0.03, Surface.CLIMBABLE: 0.03, Surface.SLICK: 0.8}
+
+## Every solid box except the outer walls, for the bots to plan with.
+var boxes: Array[AABB] = []
+## Good places to run to: tunnels, back rooms and tower tops.
+var escape_spots: Array[Vector3] = []
+
+var _small_grid := AStarGrid2D.new()
+var _big_grid := AStarGrid2D.new()
 
 
 func _ready() -> void:
@@ -22,12 +35,17 @@ func _ready() -> void:
 	_build_fling_course()
 	_build_slick_wall()
 	_build_mirror()
+	_build_escape_routes()
+	_map_floor(_small_grid, 0.3, 1.1)
+	_map_floor(_big_grid, 0.7, 2.4)
 
 
 ## Adds a solid box. `base` is the middle of its underside.
 func add_box(base: Vector3, size: Vector3, surface := Surface.NORMAL) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.position = base + Vector3.UP * size.y * 0.5
+	if absf(base.x) < HALF_SIZE and absf(base.z) < HALF_SIZE and base.y >= 0.0:
+		boxes.append(AABB(base - Vector3(size.x, 0, size.z) * 0.5, size))
 	body.collision_layer = 5 if surface == Surface.CLIMBABLE else 1
 	body.collision_mask = 0
 	body.set_meta("slip", SLIP[surface])
@@ -53,11 +71,13 @@ func add_box(base: Vector3, size: Vector3, surface := Surface.NORMAL) -> StaticB
 
 
 func _build_room() -> void:
-	add_box(Vector3(0, -1, 0), Vector3(40, 1, 40))
-	add_box(Vector3(0, 0, -20.5), Vector3(42, 14, 1))
-	add_box(Vector3(0, 0, 20.5), Vector3(42, 14, 1))
-	add_box(Vector3(-20.5, 0, 0), Vector3(1, 14, 40))
-	add_box(Vector3(20.5, 0, 0), Vector3(1, 14, 40))
+	var width := HALF_SIZE * 2.0
+	var edge := HALF_SIZE + 0.5
+	add_box(Vector3(0, -1, 0), Vector3(width, 1, width))
+	add_box(Vector3(0, 0, -edge), Vector3(width + 2, 14, 1))
+	add_box(Vector3(0, 0, edge), Vector3(width + 2, 14, 1))
+	add_box(Vector3(-edge, 0, 0), Vector3(1, 14, width))
+	add_box(Vector3(edge, 0, 0), Vector3(1, 14, width))
 	# Pillars to weave around at speed.
 	for i in 4:
 		add_box(Vector3(-3.0 + 6.0 * (i % 2), 0, 14.0 - 3.0 * i), Vector3(1, 4, 1))
@@ -107,6 +127,188 @@ func _build_mirror() -> void:
 	var pane := add_box(Vector3(MIRROR_X, 0, 4), Vector3(0.05, 2.4, 2.5), Surface.SLICK)
 	(pane.get_child(1) as MeshInstance3D).visible = false
 	_add_sign("MIRROR", Vector3(MIRROR_X + 0.1, 2.75, 4), PI / 2.0)
+
+
+## Ways to lose the brute: gaps it can't fit through, and high places it is
+## slow to reach. Each has at least two ways out.
+func _build_escape_routes() -> void:
+	_build_tunnel(Vector3(-22, 0, -6), 12.0)
+	_build_tunnel(Vector3(22, 0, 5), 7.0)
+	_build_tunnel(Vector3(22, 0, 14), 7.0)
+
+	# A long wall with crawl holes. The brute has to go around the ends.
+	var wall_z := 19.0
+	for i in 4:
+		add_box(Vector3(-13.5 + 9.0 * i, 0, wall_z), Vector3(7.6, 4, 0.6))
+	for i in 3:
+		var hole := Vector3(-9.0 + 9.0 * i, 0, wall_z)
+		var above := Vector3.UP * CRAWL_HEIGHT
+		add_box(hole + above, Vector3(1.4, 4.0 - CRAWL_HEIGHT, 0.6))
+		_add_sign("CRAWL", hole + Vector3(0, 1.7, -0.35), PI)
+		escape_spots.append(hole + Vector3(0, 0.75, 4.0))
+
+	# A second tall tower, joined to the first by a narrow bridge.
+	add_box(Vector3(0, 0, -23.5), Vector3(5, 10, 5), Surface.CLIMBABLE)
+	add_box(Vector3(0, 9.7, -17.75), Vector3(1.2, 0.3, 6.5))
+	escape_spots.append(Vector3(0, 10.75, -12))
+
+	add_box(Vector3(20, 0, -20), Vector3(4, 7, 4), Surface.CLIMBABLE)
+	escape_spots.append(Vector3(20, 7.75, -20))
+	add_box(Vector3(-21, 0, 12), Vector3(4, 5, 4), Surface.CLIMBABLE)
+	escape_spots.append(Vector3(-21, 5.75, 12))
+
+
+## A low tunnel running along Z, open at both ends.
+func _build_tunnel(middle: Vector3, length: float) -> void:
+	for side: float in [-1.0, 1.0]:
+		add_box(middle + Vector3(0.95 * side, 0, 0), Vector3(0.3, CRAWL_HEIGHT, length))
+	add_box(middle + Vector3.UP * CRAWL_HEIGHT, Vector3(2.2, 0.3, length))
+	_add_sign("TUNNEL", middle + Vector3(0, 1.9, length * 0.5), 0.0)
+	escape_spots.append(middle + Vector3.UP * 0.75)
+
+
+## A walking route along the floor. It ends as close as it can get to `to`.
+func find_path(from: Vector3, to: Vector3, big: bool) -> PackedVector3Array:
+	var grid := _big_grid if big else _small_grid
+	var path := PackedVector3Array()
+	var ids := grid.get_id_path(_free_cell(from, grid), _free_cell(to, grid), true)
+	for id in ids:
+		path.append(_cell_middle(id))
+	return path
+
+
+func nearest_free(point: Vector3, big: bool) -> Vector3:
+	return _cell_middle(_free_cell(point, _big_grid if big else _small_grid))
+
+
+## The highest surface under `point` that is no higher than `limit`.
+func height_at(point: Vector3, limit: float) -> float:
+	var height := 0.0
+	for box in boxes:
+		if box.end.y <= limit and box.end.y > height and _is_over(box, point):
+			height = box.end.y
+	return height
+
+
+## The index of the box containing `point`, or -1.
+func box_at(point: Vector3) -> int:
+	for i in boxes.size():
+		if boxes[i].has_point(point):
+			return i
+	return -1
+
+
+## The index of the standing box to climb to get to `point`, or -1.
+func box_near(point: Vector3, margin: float) -> int:
+	var best := -1
+	var best_gap := INF
+	for i in boxes.size():
+		var box := boxes[i]
+		# Skip bridges and door frames, and boxes too low to help.
+		if box.position.y > 0.1 or box.end.y < 2.0:
+			continue
+		var gap := point.distance_to(point.clamp(box.position, box.end))
+		var limit := margin
+		if _is_over(box, point):
+			limit = INF
+		elif height_at(point, point.y) > 2.0:
+			limit = 4.0  # On a bridge, so the nearest tower will do.
+		if gap < limit and gap < best_gap:
+			best = i
+			best_gap = gap
+	return best
+
+
+## The place `gap` metres outside a box's wall that is nearest to `point`.
+func wall_spot(index: int, point: Vector3, gap: float) -> Vector3:
+	var box := boxes[index].grow(gap)
+	var spot := point.clamp(box.position, box.end)
+	var to_left := spot.x - box.position.x
+	var to_right := box.end.x - spot.x
+	var to_back := spot.z - box.position.z
+	var to_front := box.end.z - spot.z
+	var nearest := minf(minf(to_left, to_right), minf(to_back, to_front))
+	if nearest == to_left:
+		spot.x = box.position.x
+	elif nearest == to_right:
+		spot.x = box.end.x
+	elif nearest == to_back:
+		spot.z = box.position.z
+	else:
+		spot.z = box.end.z
+	return spot
+
+
+## True when no box is between two points.
+func can_see(from: Vector3, to: Vector3) -> bool:
+	for box in boxes:
+		if box.intersects_segment(from, to) != null:
+			return false
+	return true
+
+
+func _is_over(box: AABB, point: Vector3) -> bool:
+	return point.x > box.position.x and point.x < box.end.x \
+			and point.z > box.position.z and point.z < box.end.z
+
+
+## Marks where a body `radius` wide and `height` tall can't go.
+func _map_floor(grid: AStarGrid2D, radius: float, height: float) -> void:
+	var count := int(HALF_SIZE * 2.0 / CELL)
+	grid.region = Rect2i(0, 0, count, count)
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	grid.update()
+	# Keep away from the outer walls.
+	var rim := ceili(radius / CELL)
+	grid.fill_solid_region(Rect2i(0, 0, count, rim))
+	grid.fill_solid_region(Rect2i(0, count - rim, count, rim))
+	grid.fill_solid_region(Rect2i(0, 0, rim, count))
+	grid.fill_solid_region(Rect2i(count - rim, 0, rim, count))
+	for box in boxes:
+		if box.position.y >= height:
+			continue
+		var area := box.grow(radius)
+		var first := _cells_before(area.position)
+		var last := _cells_before(area.end)
+		grid.fill_solid_region(Rect2i(first, last - first))
+
+
+## How many cell middles come before `point`, along each side of the floor.
+func _cells_before(point: Vector3) -> Vector2i:
+	return Vector2i(
+		ceili((point.x + HALF_SIZE) / CELL - 0.5), ceili((point.z + HALF_SIZE) / CELL - 0.5)
+	)
+
+
+func _cell_middle(id: Vector2i) -> Vector3:
+	return Vector3((id.x + 0.5) * CELL - HALF_SIZE, 0.0, (id.y + 0.5) * CELL - HALF_SIZE)
+
+
+## The nearest cell that isn't blocked, searching outwards in rings.
+func _free_cell(point: Vector3, grid: AStarGrid2D) -> Vector2i:
+	var last := int(HALF_SIZE * 2.0 / CELL) - 1
+	var start := Vector2i(
+		clampi(floori((point.x + HALF_SIZE) / CELL), 0, last),
+		clampi(floori((point.z + HALF_SIZE) / CELL), 0, last)
+	)
+	for ring in 16:
+		var best := Vector2i(-1, -1)
+		var best_gap := INF
+		for x in range(-ring, ring + 1):
+			for y in range(-ring, ring + 1):
+				if maxi(absi(x), absi(y)) != ring:
+					continue
+				var id := start + Vector2i(x, y)
+				if not grid.is_in_boundsv(id) or grid.is_point_solid(id):
+					continue
+				var middle := _cell_middle(id)
+				var gap := Vector2(middle.x - point.x, middle.z - point.z).length()
+				if gap < best_gap:
+					best = id
+					best_gap = gap
+		if best.x >= 0:
+			return best
+	return start
 
 
 func _add_sign(text: String, at: Vector3, yaw: float) -> void:

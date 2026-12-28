@@ -38,8 +38,10 @@ func _test_rest() -> void:
 
 func _test_run_stroke() -> void:
 	_place(Vector3(0, 0.76, 4))
-	var from := HEAD + Vector3(0, -0.72, -0.4)
-	var to := HEAD + Vector3(0, -0.72, 0.4)
+	var from := HEAD + Vector3(0, -0.58, -0.4)
+	var to := HEAD + Vector3(0, -0.58, 0.4)
+	var raised := from + Vector3.UP * 0.2
+	_hold(raised + Vector3.LEFT * 0.25, raised + Vector3.RIGHT * 0.25, 0.1)
 	_swing(from, to, 0.16, false)
 	_check("a backward stroke moves the player forward", _player.velocity.z < -3.0)
 	_check("push speed is limited", _player.velocity.length() <= _player.max_push_speed + 0.01)

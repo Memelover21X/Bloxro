@@ -25,6 +25,13 @@ cull_mask = 1048573
 near = 0.05
 far = 200.0
 
+[node name="Message" type="Label3D" parent="XROrigin3D/XRCamera3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.35, -1.6)
+pixel_size = 0.002
+no_depth_test = true
+font_size = 48
+outline_size = 14
+
 [node name="LeftController" type="XRController3D" parent="XROrigin3D"]
 tracker = &"left_hand"
 
