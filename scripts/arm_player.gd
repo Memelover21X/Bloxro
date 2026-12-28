@@ -8,6 +8,7 @@ extends CharacterBody3D
 ## the same movement code.
 
 signal hand_touched(is_left: bool, strength: float)
+signal struck(is_left: bool)
 signal hurt
 signal died
 
@@ -68,6 +69,8 @@ class Hand:
 	var side := 1.0
 	var local := Vector3.ZERO
 	var wants_grip := false
+	## Velocity compared with the body, smoothed a little.
+	var motion := Vector3.ZERO
 	var gripping := false
 	var touching := false
 	var on_floor := false
@@ -87,6 +90,9 @@ var health := Health.new()
 var alive := true
 ## True while the brute is holding the player at `hold_point`.
 var held := false
+var holder: Node3D = null
+var size := 1.0
+var fists := Fists.new(self)
 var hold_point := Vector3.ZERO
 ## How close the player is to breaking free, from 0 to 1.
 var struggle := 0.0
@@ -128,6 +134,8 @@ func step(
 	avatar.set_plates(health.plates)
 	if held and _has_head:
 		_count_shaking(delta, left_position, right_position)
+	_track_motion(left, left_position, delta)
+	_track_motion(right, right_position, delta)
 	left.local = left_position
 	right.local = right_position
 	left.wants_grip = left_grip
@@ -145,7 +153,7 @@ func step(
 	if first_step:
 		_reset_hands()
 
-	if held or not alive:
+	if held:
 		_step_carried(delta, head_motion)
 		return
 
@@ -175,6 +183,7 @@ func step(
 			hand.gripping = false
 			_reset_hand(hand)
 
+	_use_fists(delta)
 	_update_velocity(drive, delta, touching_count > 0)
 	_update_grip_meter(delta)
 	_place_origin()
@@ -229,12 +238,15 @@ func get_head() -> Transform3D:
 
 ## Makes a sound that carries `distance` metres.
 func make_noise(distance: float) -> void:
-	noise = maxf(noise, minf(distance, max_noise))
+	if alive:
+		noise = maxf(noise, minf(distance, max_noise))
 
 
-func hit(plates: int, push: Vector3) -> void:
+## Loses armour and gets knocked back. `attacker` gets the credit.
+func hit(plates: int, push: Vector3, attacker: Node3D) -> void:
 	if not alive or health.safe_time > 0.0:
 		return
+	health.blame(attacker)
 	health.lose(plates)
 	hurt.emit()
 	if health.plates <= 0:
@@ -243,8 +255,20 @@ func hit(plates: int, push: Vector3) -> void:
 		launch(push)
 
 
-func grab() -> void:
+## Gets knocked back without being hurt.
+func shove(push: Vector3, attacker: Node3D) -> void:
+	if not alive or health.safe_time > 0.0:
+		return
+	health.blame(attacker)
+	hurt.emit()
+	launch(push)
+
+
+func grab(by: Node3D) -> void:
 	held = true
+	holder = by
+	health.blame(by)
+	fists.release(Vector3.ZERO)
 	hold_point = global_position
 	struggle = 0.0
 	hurt.emit()
@@ -264,7 +288,9 @@ func launch(push: Vector3) -> void:
 	velocity = push
 
 
+## After this the player is a ghost: free to move and watch, but not to touch.
 func tear_apart() -> void:
+	fists.release(Vector3.ZERO)
 	alive = false
 	held = false
 	velocity = Vector3.ZERO
@@ -285,7 +311,7 @@ func is_gripping() -> bool:
 	return left.gripping or right.gripping
 
 
-## While held or dead, only the player's real head movement and the brute's
+## While held, only the player's real head movement and the brute's
 ## grip move the view, so it stays comfortable.
 func _step_carried(delta: float, head_motion: Vector3) -> void:
 	global_position += head_motion
@@ -297,6 +323,7 @@ func _step_carried(delta: float, head_motion: Vector3) -> void:
 		hand.gripping = false
 		hand.touching = false
 		hand.body.global_position = _hand_target(hand, global_position)
+	_use_fists(delta)
 	_place_origin()
 	avatar.pose(get_head(), left.body.global_position, right.body.global_position)
 
@@ -308,6 +335,26 @@ func _count_shaking(delta: float, left_position: Vector3, right_position: Vector
 	)
 	if fastest / delta > 1.5:
 		struggle += delta
+
+
+func _track_motion(hand: Hand, new_local: Vector3, delta: float) -> void:
+	if not _has_head:
+		return
+	var moved := origin.basis * (new_local - hand.local) * arm_scale / delta
+	hand.motion = hand.motion.lerp(moved, 0.5)
+
+
+## Punches, shoves and grabs. A hand holding a wall is busy.
+func _use_fists(delta: float) -> void:
+	if not alive:
+		return
+	fists.tick(delta)
+	for i in _hands.size():
+		var hand := _hands[i]
+		if hand.gripping:
+			continue
+		if fists.use_hand(i, hand.body.global_position, hand.motion, hand.wants_grip):
+			struck.emit(i == 0)
 
 
 func _setup_hand(hand: Hand, body: CharacterBody3D, side: float) -> void:
@@ -339,7 +386,7 @@ func _update_hand(hand: Hand, head_position: Vector3, delta: float) -> void:
 			# Surfaces can let a pressed hand slide. See level.gd.
 			var slip: float = hit.get_collider().get_meta("slip", 0.03)
 			hand.body.move_and_collide(hit.get_remainder().slide(hit.get_normal()) * slip)
-		if hand.wants_grip and not exhausted and _can_grab(hand):
+		if hand.wants_grip and not exhausted and fists.holding == null and _can_grab(hand):
 			hand.gripping = true
 
 	if hand.gripping:

@@ -39,6 +39,9 @@ const WALL_MUFFLING := 0.6
 ## How long it chases blindly before admitting that it has lost someone.
 const MEMORY_SECONDS := 2.5
 const SEARCH_SECONDS := 10.0
+## Punches it can take in quick succession before it is stunned.
+const PAIN_LIMIT := 4.0
+const PAIN_FADE := 0.4
 
 ## Everyone it hunts: the player and the friendly bots.
 var prey: Array = []
@@ -56,9 +59,11 @@ var _clue := Vector3.ZERO
 var _blind_time := 0.0
 var _roam_goal := Vector3.ZERO
 var _listen_time := 0.0
+var _pain := 0.0
 var _step_time := 0.0
 var _growl := AudioStreamPlayer3D.new()
 var _thud := AudioStreamPlayer3D.new()
+var _eye_glow := OmniLight3D.new()
 
 
 func _init() -> void:
@@ -78,6 +83,41 @@ func _ready() -> void:
 	_thud.stream = Sounds.thud()
 	_thud.unit_size = 8.0
 	add_child(_thud)
+	_eye_glow.light_color = MonkeyAvatar.RED_EYES
+	_eye_glow.omni_range = 4.0
+	_eye_glow.light_energy = 1.2
+	add_child(_eye_glow)
+
+
+## Starts again from its lair, at the beginning of a round.
+func go_to_sleep(at: Vector3) -> void:
+	revive(at)
+	yaw = -PI * 0.75
+	target = null
+	_ignored.clear()
+	_pain = 0.0
+	_enter(State.ASLEEP)
+
+
+## Punches can't wound it, but enough of them stun it. Head punches count double.
+func hit(plates: int, _push: Vector3, attacker: Node3D) -> void:
+	if state == State.STUNNED:
+		return
+	_pain += plates
+	_growl.play()
+	if _pain >= PAIN_LIMIT:
+		_pain = 0.0
+		if _still_has_target():
+			target.let_go()
+			target.health.safe_time = 1.0
+		_enter(State.STUNNED)
+	elif state in [State.ASLEEP, State.PROWL, State.INVESTIGATE, State.SEARCH]:
+		_start_hunt(attacker)
+
+
+## Far too heavy to shove, and now it knows where you are.
+func shove(_push: Vector3, attacker: Node3D) -> void:
+	hit(0, Vector3.ZERO, attacker)
 
 
 func is_dangerous() -> bool:
@@ -90,7 +130,9 @@ func seconds_until_awake() -> float:
 
 func _think(delta: float) -> void:
 	_clock += delta
+	_eye_glow.position = forward() * 0.6
 	_state_time += delta
+	_pain = maxf(_pain - PAIN_FADE * delta, 0.0)
 	_left_pose = Vector3.INF
 	_right_pose = Vector3.INF
 	if state == State.ASLEEP:
@@ -247,11 +289,11 @@ func _wind_up(delta: float) -> void:
 		_enter(State.TIRED)  # Missed.
 	elif randf() < 0.5:
 		var push := forward() * 8.0 + Vector3.UP * 3.5
-		target.hit(1, push)
+		target.hit(1, push, self)
 		_thud.play()
 		_enter(State.PUNCH)
 	else:
-		target.grab()
+		target.grab(self)
 		_growl.play()
 		_enter(State.GRAB)
 
@@ -276,7 +318,7 @@ func _hold(delta: float) -> void:
 func _throw() -> void:
 	var direction := forward().rotated(Vector3.UP, randf_range(-0.5, 0.5))
 	target.let_go()
-	target.hit(1, direction * 10.0 + Vector3.UP * 5.0)
+	target.hit(1, direction * 10.0 + Vector3.UP * 5.0, self)
 	_enter(State.PUNCH)
 
 
@@ -352,7 +394,7 @@ func _can_hunt(candidate: Node3D) -> bool:
 
 
 func _still_has_target() -> bool:
-	return target != null and target.alive and target.held
+	return target != null and target.alive and target.held and target.holder == self
 
 
 ## True when the target is within arm's length, with nothing in the way.

@@ -14,6 +14,9 @@ var _vr_problem := ""
 var _reflection := MonkeyAvatar.new()
 var _match := BotMatch.new()
 var _voice: VoiceMeter
+var _dread := Dread.new()
+var _torch_button_down := false
+var _skip_button_down := false
 
 @onready var level: GreyboxLevel = $Level
 @onready var player: ArmPlayer = $Player
@@ -22,6 +25,7 @@ var _voice: VoiceMeter
 @onready var left_controller: XRController3D = $Player/XROrigin3D/LeftController
 @onready var right_controller: XRController3D = $Player/XROrigin3D/RightController
 @onready var wrist_label: Label3D = $Player/LeftHand/WristLabel
+@onready var torch: SpotLight3D = $Player/XROrigin3D/XRCamera3D/Torch
 @onready var message_label: Label3D = $Player/XROrigin3D/XRCamera3D/Message
 @onready var screen_label: Label = $DesktopHud/Label
 
@@ -44,6 +48,9 @@ func _ready() -> void:
 	add_child(_reflection)
 	_reflection.set_hand_materials(player.left.material, player.right.material)
 	player.hurt.connect(_on_player_hurt)
+	player.struck.connect(_on_player_struck)
+	_dread.heartbeat.connect(_on_heartbeat)
+	add_child(_dread)
 	player.teleport(SPAWN)
 	_match.level = level
 	_match.player = player
@@ -74,8 +81,10 @@ func _physics_process(delta: float) -> void:
 
 	if _voice != null and player.alive:
 		player.make_noise(_voice.get_loudness() * player.max_noise)
-	if player.global_position.y < -5.0 or _wants_restart():
-		player.revive(SPAWN)
+	if player.global_position.y < -5.0:
+		player.teleport(SPAWN)
+	_check_buttons()
+	_dread.tick(delta, player.global_position, _get_brute_distance())
 	_update_reflection()
 	_update_labels()
 
@@ -113,10 +122,26 @@ func _describe_vr_problem() -> String:
 	]
 
 
-func _wants_restart() -> bool:
+## B skips the round, and A switches the headlamp.
+func _check_buttons() -> void:
+	var skip := Input.is_physical_key_pressed(KEY_R)
+	var torch_button := Input.is_physical_key_pressed(KEY_F)
 	if _use_xr:
-		return right_controller.is_button_pressed("by_button")
-	return Input.is_physical_key_pressed(KEY_R)
+		skip = right_controller.is_button_pressed("by_button")
+		torch_button = right_controller.is_button_pressed("ax_button")
+	if skip and not _skip_button_down:
+		_match.skip()
+	if torch_button and not _torch_button_down:
+		torch.visible = not torch.visible
+	_skip_button_down = skip
+	_torch_button_down = torch_button
+
+
+func _get_brute_distance() -> float:
+	var brute := _match.brute
+	if brute == null or not brute.is_dangerous() or not player.alive:
+		return INF
+	return player.global_position.distance_to(brute.global_position)
 
 
 ## Run physics once per displayed frame, so hands don't stutter in the headset.
@@ -138,6 +163,18 @@ func _on_player_hurt() -> void:
 			controller.trigger_haptic_pulse("haptic", 0.0, 1.0, 0.25, 0.0)
 
 
+func _on_player_struck(is_left: bool) -> void:
+	if _use_xr:
+		var controller := left_controller if is_left else right_controller
+		controller.trigger_haptic_pulse("haptic", 0.0, 1.0, 0.12, 0.0)
+
+
+func _on_heartbeat(strength: float) -> void:
+	if _use_xr:
+		for controller: XRController3D in [left_controller, right_controller]:
+			controller.trigger_haptic_pulse("haptic", 0.0, 0.1 + 0.3 * strength, 0.06, 0.0)
+
+
 func _pulse_failing_grip() -> void:
 	if not player.is_gripping() or player.grip_left > 0.3:
 		return
@@ -149,20 +186,27 @@ func _pulse_failing_grip() -> void:
 
 
 func _update_labels() -> void:
-	var stats := "Bloxro v%s\n%.1f m/s\nheight %.1f m\ngrip %d%%\narmour %d\nnoise %d m" % [
+	var layout := (
+		"Bloxro v%s\n%.1f m/s\nheight %.1f m\ngrip %d%%"
+		+ "\narmour %d\nnoise %d m\nround %d, score %d"
+	)
+	var stats := layout % [
 		ProjectSettings.get_setting("application/config/version", "?"),
 		player.get_travel_speed(),
 		player.global_position.y,
 		roundi(player.grip_left * 100.0),
 		player.health.plates,
 		roundi(player.noise),
+		_match.round_number,
+		_match.scores.get(player, 0),
 	]
 	wrist_label.text = stats
+	wrist_label.visible = player.alive
 	message_label.text = _match.get_message()
 	screen_label.text = (
 		_vr_problem
 		+ stats
 		+ "\n\nMouse: look   W: run   Space: push down with both hands"
 		+ "\nLeft / right mouse: reach that hand forward"
-		+ "\nShift: grip   R: restart   Esc: free the mouse"
+		+ "\nShift: grip   R: next round   F: torch   Esc: free the mouse"
 	)

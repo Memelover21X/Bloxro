@@ -3,9 +3,9 @@ config_version=5
 
 [application]
 
-config/name="Bloxro v8"
+config/name="Bloxro v9"
 run/main_scene="res://scenes/main.tscn"
-config/version="8"
+config/version="9"
 config/features=PackedStringArray("4.4", "GL Compatibility")
 
 [audio]

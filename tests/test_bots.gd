@@ -94,7 +94,7 @@ func _test_struggling_works() -> void:
 	_place(Vector3(0, 1.5, 0), Vector3(1.5, 0.75, 0))
 	_start_prowling()
 	_brute.target = _friend
-	_friend.grab()
+	_friend.grab(_brute)
 	_friend.struggle = 1.0
 	_brute.state = BruteBot.State.GRAB
 	_run(0.1, false)

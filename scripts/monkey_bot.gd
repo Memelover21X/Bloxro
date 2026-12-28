@@ -5,7 +5,7 @@ extends Node3D
 ##
 ## Bots use the level's own map of boxes instead of the physics engine.
 
-signal died(bot: MonkeyBot)
+signal died
 
 enum Mode { GROUND, CLIMB, TOP, AIR }
 
@@ -18,6 +18,8 @@ var health := Health.new()
 var avatar := MonkeyAvatar.new()
 var alive := true
 var held := false
+## Who is holding this bot.
+var holder: Node3D = null
 var hold_point := Vector3.ZERO
 ## How close a held bot is to breaking free, from 0 to 1.
 var struggle := 0.0
@@ -30,6 +32,8 @@ var yaw := 0.0
 var arrived := false
 
 var _struggle_rate := 0.0
+## Too shaken to do anything after a shove.
+var _dazed_time := 0.0
 var _path := PackedVector3Array()
 var _path_index := 0
 var _path_goal := Vector3.ZERO
@@ -65,6 +69,9 @@ func tick(delta: float) -> void:
 		struggle += _struggle_rate * delta
 		global_position = global_position.move_toward(hold_point, 8.0 * delta)
 		_animate(delta, 6.0)
+	elif _dazed_time > 0.0:
+		_dazed_time -= delta
+		stay(delta)
 	else:
 		_think(delta)
 
@@ -74,15 +81,18 @@ func revive(at: Vector3) -> void:
 	held = false
 	mode = Mode.GROUND
 	velocity = Vector3.ZERO
+	_dazed_time = 0.0
 	global_position = Vector3(at.x, head_height(), at.z)
 	health.restore(5.0)
 	avatar.visible = true
 	_forget_path()
 
 
-func hit(plates: int, push: Vector3) -> void:
+## Loses armour and gets knocked back. `attacker` gets the credit.
+func hit(plates: int, push: Vector3, attacker: Node3D) -> void:
 	if not alive or health.safe_time > 0.0:
 		return
+	remember_attacker(attacker)
 	health.lose(plates)
 	if health.plates <= 0:
 		tear_apart()
@@ -90,8 +100,23 @@ func hit(plates: int, push: Vector3) -> void:
 		launch(push)
 
 
-func grab() -> void:
+## Gets knocked back without being hurt.
+func shove(push: Vector3, attacker: Node3D) -> void:
+	if not alive or health.safe_time > 0.0:
+		return
+	remember_attacker(attacker)
+	launch(push)
+	_dazed_time = 0.8
+
+
+func remember_attacker(attacker: Node3D) -> void:
+	health.blame(attacker)
+
+
+func grab(by: Node3D) -> void:
 	held = true
+	holder = by
+	remember_attacker(by)
 	hold_point = global_position
 	struggle = 0.0
 	# Some struggle hard enough to escape, others don't.
@@ -115,7 +140,7 @@ func tear_apart() -> void:
 	held = false
 	avatar.visible = false
 	Debris.burst(get_parent(), global_position, avatar.fur)
-	died.emit(self)
+	died.emit()
 
 
 func head_height() -> float:

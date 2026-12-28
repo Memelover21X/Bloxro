@@ -30,6 +30,32 @@ static func thud() -> AudioStreamWAV:
 	return _to_stream(samples)
 
 
+## Two soft beats.
+static func heartbeat() -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	for i in int(RATE * 0.35):
+		var time := float(i) / RATE
+		var beat := sin(TAU * 48.0 * time) * exp(-time * 22.0)
+		if time > 0.17:
+			beat += 0.7 * sin(TAU * 42.0 * (time - 0.17)) * exp(-(time - 0.17) * 24.0)
+		samples.append(beat * 0.9)
+	return _to_stream(samples)
+
+
+## A quiet, uneasy hum that loops. Every part repeats exactly each 4 seconds.
+static func drone() -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	for i in RATE * 4:
+		var time := float(i) / RATE
+		var swell := 0.6 + 0.4 * sin(TAU * 0.25 * time)
+		var hum := sin(TAU * 41.0 * time) + 0.7 * sin(TAU * 43.5 * time)
+		samples.append((hum + 0.25 * swell * sin(TAU * 87.25 * time)) * swell * 0.35)
+	var stream := _to_stream(samples)
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_end = samples.size()
+	return stream
+
+
 static func _to_stream(samples: PackedFloat32Array) -> AudioStreamWAV:
 	var bytes := PackedByteArray()
 	bytes.resize(samples.size() * 2)

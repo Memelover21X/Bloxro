@@ -1,9 +1,8 @@
 # Bloxro
 
 A VR game where legless players chase each other around a map, using their arms
-to run, climb and fight. This is the movement prototype, made in Godot 4.4+.
-There is no
-multiplayer yet, but friendly bots play alongside you while a brute hunts you all.
+to run, climb and fight. This is a prototype, made in Godot 4.4+.
+There is no multiplayer yet: you play against bots while a brute hunts you all.
 
 ## Try it
 
@@ -18,8 +17,12 @@ multiplayer yet, but friendly bots play alongside you while a brute hunts you al
 | Reach | Move your hand | Left / right mouse button |
 | Climb | Hold grip on an orange wall, pull down | Hold Shift, reach, let go of the mouse |
 | Fling | Let go of the grip while pulling | Let go of Shift while pulling |
+| Punch | Swing with grip held | - |
+| Shove | Swing with an open hand | - |
+| Grab someone | Touch them, then squeeze grip | - |
+| Headlamp | A button | F |
 | Turn | Right thumbstick | Mouse |
-| Restart | B button | R |
+| Restart, or next round when dead | B button | R |
 
 The hands glow green to red as the grip meter runs out. Blue walls are slick and
 can't be grabbed.
@@ -55,6 +58,21 @@ XR Mode as OpenXR and the Meta plugin as enabled.
 More detail: [Deploying to Android](https://docs.godotengine.org/en/stable/tutorials/xr/deploying_to_android.html)
 and [Exporting for Android](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_android.html).
 
+## Rounds
+
+A match is five rounds. The last one alive wins 3 points, and each kill is worth 1.
+
+- Everyone has three armour plates. A punch breaks one, or two if it hits the head
+  or you are diving. Plates grow back after 8 seconds without damage.
+- A shove doesn't hurt, but it knocks people back. If the brute then gets them,
+  the kill is yours.
+- A grab lasts 1.5 seconds at most, then takes 4 seconds to recharge.
+- Two quick punches to the brute's face stun it. Nothing kills it.
+- The bots are friendly until you hit them. After 2 minutes comes the showdown:
+  healing stops and they fight everyone. After 3.5 minutes, survivors lose plates
+  at random until one is left.
+- Dead players become ghosts who can move around and watch.
+
 ## The brute
 
 It sleeps for 20 seconds, then prowls the map listening for you and the friendly
@@ -86,3 +104,4 @@ list and in the game. Set it with `tools/set_version.sh <number>`.
     godot --headless --path . --import
     godot --headless --path . res://tests/test_movement.tscn
     godot --headless --path . res://tests/test_bots.tscn
+    godot --headless --path . res://tests/test_fighting.tscn

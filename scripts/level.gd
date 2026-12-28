@@ -5,9 +5,9 @@ extends Node3D
 enum Surface { NORMAL, CLIMBABLE, SLICK }
 
 const COLORS := {
-	Surface.NORMAL: Color(0.55, 0.56, 0.58),
-	Surface.CLIMBABLE: Color(0.85, 0.42, 0.12),
-	Surface.SLICK: Color(0.35, 0.65, 0.9),
+	Surface.NORMAL: Color(0.3, 0.31, 0.33),
+	Surface.CLIMBABLE: Color(0.6, 0.26, 0.08),
+	Surface.SLICK: Color(0.2, 0.42, 0.6),
 }
 ## The room reaches this far from its middle, in metres.
 const HALF_SIZE := 28.0
@@ -16,6 +16,12 @@ const CELL := 0.5
 const CRAWL_HEIGHT := 1.3
 ## The mirror faces +X, next to where the player starts.
 const MIRROR_X := -3.0
+## A faint glow, so that players can still tell the walls apart in the dark.
+const GLOW := {Surface.NORMAL: 0.0, Surface.CLIMBABLE: 0.05, Surface.SLICK: 0.08}
+const LAMP_SPOTS: Array[Vector3] = [
+	Vector3(-1, 4.5, 6), Vector3(-15, 5, -14), Vector3(15, 6.5, -14),
+	Vector3(-18, 5, 6), Vector3(17, 5, 10), Vector3(0, 4.5, 23),
+]
 ## How much of a sideways push slides off, instead of moving the player.
 const SLIP := {Surface.NORMAL: 0.03, Surface.CLIMBABLE: 0.03, Surface.SLICK: 0.8}
 
@@ -36,6 +42,7 @@ func _ready() -> void:
 	_build_slick_wall()
 	_build_mirror()
 	_build_escape_routes()
+	_build_mood()
 	_map_floor(_small_grid, 0.3, 1.1)
 	_map_floor(_big_grid, 0.7, 2.4)
 
@@ -60,6 +67,9 @@ func add_box(base: Vector3, size: Vector3, surface := Surface.NORMAL) -> StaticB
 	mesh.size = size
 	var material := StandardMaterial3D.new()
 	material.albedo_color = COLORS[surface]
+	material.emission_enabled = GLOW[surface] > 0.0
+	material.emission = COLORS[surface]
+	material.emission_energy_multiplier = GLOW[surface]
 	material.roughness = 0.05 if surface == Surface.SLICK else 0.95
 	mesh.material = material
 	var visual := MeshInstance3D.new()
@@ -87,6 +97,7 @@ func _build_room() -> void:
 func _build_climbing_tower() -> void:
 	add_box(Vector3(0, 0, -12), Vector3(5, 10, 5), Surface.CLIMBABLE)
 	# Visual handholds only, so they can't snag the hands.
+	var material := _make_hold_material()
 	for row in 12:
 		for column in 4:
 			var hold := MeshInstance3D.new()
@@ -95,6 +106,7 @@ func _build_climbing_tower() -> void:
 			hold.mesh = mesh
 			var shift := 0.3 if row % 2 == 0 else -0.3
 			hold.position = Vector3(-1.8 + 1.2 * column + shift, 0.6 + 0.8 * row, -9.48)
+			hold.material_override = material
 			add_child(hold)
 	_add_sign("CLIMB 10 m\nHold grip on the wall and pull down", Vector3(0, 2.2, -9.4), 0.0)
 
@@ -116,6 +128,49 @@ func _build_fling_course() -> void:
 func _build_slick_wall() -> void:
 	add_box(Vector3(12, 0, 8), Vector3(6, 6, 1), Surface.SLICK)
 	_add_sign("SLICK\nYou can push off this, but not grab it", Vector3(12, 1.6, 8.6), 0.0)
+
+
+## Failing lamps, hanging cables and old stains. None of it can be touched.
+## Floors can only be lit by 8 lights at once, so there are few lamps.
+func _build_mood() -> void:
+	for spot in LAMP_SPOTS:
+		var lamp := FailingLamp.new()
+		lamp.position = spot
+		add_child(lamp)
+		_add_scenery(spot + Vector3.UP * 5.2, Vector3(0.03, 10.0, 0.03), Color(0.05, 0.05, 0.05))
+	var random := RandomNumberGenerator.new()
+	random.seed = 7
+	for i in 24:
+		var at := Vector3(random.randf_range(-26, 26), 0.0, random.randf_range(-26, 26))
+		if i % 2 == 0:
+			var drop := random.randf_range(4.0, 9.0)
+			at.y = 14.0 - drop * 0.5
+			_add_scenery(at, Vector3(0.04, drop, 0.04), Color(0.04, 0.04, 0.05))
+		else:
+			at.y = 0.004
+			var width := random.randf_range(0.5, 1.8)
+			_add_scenery(at, Vector3(width, 0.006, width * 0.7), Debris.BLOOD, true)
+
+
+func _add_scenery(at: Vector3, size: Vector3, color: Color, is_round := false) -> void:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.4
+	var part := MeshInstance3D.new()
+	part.mesh = SphereMesh.new() if is_round else BoxMesh.new()
+	part.material_override = material
+	part.position = at
+	part.scale = size
+	add_child(part)
+
+
+func _make_hold_material() -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.8, 0.45, 0.15)
+	material.emission_enabled = true
+	material.emission = Color(0.8, 0.35, 0.08)
+	material.emission_energy_multiplier = 0.25
+	return material
 
 
 ## Only a frame: main.gd stands a mirrored copy of the player behind it.
@@ -318,4 +373,5 @@ func _add_sign(text: String, at: Vector3, yaw: float) -> void:
 	label.rotation.y = yaw
 	label.pixel_size = 0.006
 	label.outline_size = 12
+	label.modulate = Color(0.75, 0.2, 0.15)
 	add_child(label)
