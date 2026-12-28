@@ -10,6 +10,8 @@ extends CharacterBody3D
 signal hand_touched(is_left: bool, strength: float)
 signal struck(is_left: bool)
 signal hurt
+## Armour was broken, and this many plates were lost.
+signal wounded(plates: int)
 signal died
 
 const CLIMBABLE_MASK := 4
@@ -105,6 +107,10 @@ var _last_head := Vector3.ZERO
 var _head_basis := Basis.IDENTITY
 var _has_head := false
 var _was_touching := false
+var _thrown_time := 0.0
+## The hardest hit against a surface during this tick, and its direction.
+var _impact := 0.0
+var _impact_normal := Vector3.UP
 var _was_gripping := false
 var _turn_ready := true
 
@@ -159,6 +165,9 @@ func step(
 
 	velocity.y = maxf(velocity.y - gravity * delta, -terminal_speed)
 
+	_thrown_time -= delta
+	_impact = 0.0
+
 	# 1. Move the hands to where they would end up, and see what blocks them.
 	var predicted := global_position + velocity * delta + head_motion
 	var push := Vector3.ZERO
@@ -186,6 +195,7 @@ func step(
 	_use_fists(delta)
 	_update_velocity(drive, delta, touching_count > 0)
 	_update_grip_meter(delta)
+	_take_impact()
 	_place_origin()
 	avatar.pose(get_head(), left.body.global_position, right.body.global_position)
 
@@ -247,12 +257,9 @@ func hit(plates: int, push: Vector3, attacker: Node3D) -> void:
 	if not alive or health.safe_time > 0.0:
 		return
 	health.blame(attacker)
-	health.lose(plates)
 	hurt.emit()
-	if health.plates <= 0:
-		tear_apart()
-	else:
-		launch(push)
+	launch(push)
+	_wound(plates, push)
 
 
 ## Gets knocked back without being hurt.
@@ -262,6 +269,14 @@ func shove(push: Vector3, attacker: Node3D) -> void:
 	health.blame(attacker)
 	hurt.emit()
 	launch(push)
+
+
+## Sent flying by someone's grip. It will hurt if this ends against something.
+func throw(push: Vector3, attacker: Node3D) -> void:
+	health.blame(attacker)
+	hurt.emit()
+	launch(push)
+	_thrown_time = 3.0
 
 
 func grab(by: Node3D) -> void:
@@ -302,6 +317,7 @@ func tear_apart() -> void:
 func revive(head_position: Vector3) -> void:
 	alive = true
 	held = false
+	_thrown_time = 0.0
 	avatar.visible = true
 	health.restore(5.0)
 	teleport(head_position)
@@ -335,6 +351,41 @@ func _count_shaking(delta: float, left_position: Vector3, right_position: Vector
 	)
 	if fastest / delta > 1.5:
 		struggle += delta
+
+
+## Loses a plate to sudden death.
+func lose_plate() -> void:
+	_wound(1, Vector3.UP)
+
+
+## Breaks plates and sprays blood along `direction`.
+func _wound(plates: int, direction: Vector3) -> void:
+	health.lose(plates)
+	wounded.emit(plates)
+	if health.plates <= 0:
+		tear_apart()
+	else:
+		Debris.spray(get_parent(), global_position + Vector3.DOWN * 0.4, direction, 10)
+
+
+## Remembers how fast the player was moving into a surface.
+func _note_impact(normal: Vector3) -> void:
+	var speed := -velocity.dot(normal)
+	if _thrown_time > 0.0 and speed > 1.0:
+		speed = velocity.length()  # Skidding along the ground hurts too.
+	if speed > _impact:
+		_impact = speed
+		_impact_normal = normal
+
+
+## Landing hard hurts, on hands or body. Catching a wall with grip is safe.
+func _take_impact() -> void:
+	var damage := Health.get_impact_damage(_impact, _thrown_time > 0.0)
+	if damage == 0 or not alive or health.safe_time > 0.0:
+		return
+	_thrown_time = 0.0
+	hurt.emit()
+	_wound(damage, _impact_normal)
 
 
 func _track_motion(hand: Hand, new_local: Vector3, delta: float) -> void:
@@ -382,6 +433,7 @@ func _update_hand(hand: Hand, head_position: Vector3, delta: float) -> void:
 		var hit := hand.body.move_and_collide(hand.target - hand.body.global_position)
 		if hit:
 			hand.touching = true
+			_note_impact(hit.get_normal())
 			hand.on_floor = hit.get_normal().y > 0.7
 			# Surfaces can let a pressed hand slide. See level.gd.
 			var slip: float = hit.get_collider().get_meta("slip", 0.03)
@@ -430,6 +482,7 @@ func _move_body(drive: Vector3, head_motion: Vector3) -> Vector3:
 		if hit == null:
 			break
 		var normal := hit.get_normal()
+		_note_impact(normal)
 		if normal.y > 0.7:
 			grounded = true
 		if drive.dot(normal) < 0.0:

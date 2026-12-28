@@ -15,6 +15,7 @@ var _reflection := MonkeyAvatar.new()
 var _match := BotMatch.new()
 var _voice: VoiceMeter
 var _dread := Dread.new()
+var _blood_view := BloodView.new()
 var _loading := LoadingScreen.new()
 var _is_loaded := false
 var _torch_button_down := false
@@ -65,12 +66,17 @@ func _load_game() -> void:
 
 	_dread.heartbeat.connect(_on_heartbeat)
 	add_child(_dread)
+	for i in BloodArt.COUNT:
+		BloodArt.prepare_next()
+		await _wait(0.1)
 	_loading.set_progress(0.55, "Waking the machines...")
 	await _wait(1.0)
 
 	player.hand_touched.connect(_on_hand_touched)
 	player.hurt.connect(_on_player_hurt)
 	player.struck.connect(_on_player_struck)
+	player.wounded.connect(_on_player_wounded)
+	camera.add_child(_blood_view)
 	add_child(_reflection)
 	_reflection.set_hand_materials(player.left.material, player.right.material)
 	_match.level = level
@@ -207,6 +213,10 @@ func _on_player_hurt() -> void:
 	if _use_xr:
 		for controller: XRController3D in [left_controller, right_controller]:
 			controller.trigger_haptic_pulse("haptic", 0.0, 1.0, 0.25, 0.0)
+
+
+func _on_player_wounded(plates: int) -> void:
+	_blood_view.splash(1.0 if player.health.plates <= 0 else 0.35 + 0.25 * plates)
 
 
 func _on_player_struck(is_left: bool) -> void:

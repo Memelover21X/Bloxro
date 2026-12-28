@@ -34,6 +34,8 @@ func _ready() -> void:
 	_test_grab()
 	_test_stunning_the_brute()
 	_test_credit()
+	_test_falling()
+	_test_being_thrown()
 	_test_winning()
 	_test_showdown_ends()
 	_test_match_returns_to_lobby()
@@ -114,6 +116,38 @@ func _test_credit() -> void:
 	_swing(-0.3, false)
 	_victim.hit(3, Vector3.ZERO, _match.brute)
 	_check("shoving someone to the brute earns the kill", _match.scores[_player] == before + 1)
+
+
+func _test_falling() -> void:
+	_check("a 4 m drop is safe", _drop_player(4.0) == 3)
+	_check("an 8 m drop breaks a plate", _drop_player(8.0) == 2)
+	_check("a 13 m drop breaks two", _drop_player(13.0) == 1)
+
+	_face_off(_victim, 1.0)
+	_victim.global_position = Vector3(20, 7.75, -20)
+	_victim.mode = MonkeyBot.Mode.TOP
+	for i in roundi(12.0 / DT):
+		_victim.move_to(Vector3(12, 0.75, -20), 3.0, DT)
+	_check("bots climb down from towers", _victim.global_position.y < 0.8)
+	_check("so they don't get hurt", _victim.health.plates == 3)
+
+
+func _drop_player(height: float) -> int:
+	_face_off(_victim, 5.0)
+	_player.teleport(Vector3(6, 0.75 + height, 5))
+	_hold_still(2.0, false)
+	return _player.health.plates
+
+
+func _test_being_thrown() -> void:
+	_face_off(_victim, 3.0)
+	_player.throw(Vector3(0, -9, 0), _match.brute)
+	_hold_still(0.5, false)
+	_check("being slammed into the floor hurts", _player.health.plates == 2)
+	_victim.throw(Vector3(0, 5, -10), _match.brute)
+	for i in roundi(2.0 / DT):
+		_victim.move_to(_victim.global_position, 1.0, DT)
+	_check("so does being thrown", _victim.health.plates == 2)
 
 
 func _test_winning() -> void:

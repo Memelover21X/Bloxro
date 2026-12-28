@@ -6,6 +6,12 @@ const MAX_PLATES := 3
 const HEAL_DELAY := 8.0
 ## Someone who hurt or shoved you this recently gets credit if you die.
 const BLAME_SECONDS := 8.0
+## Hitting a surface this fast, in m/s, breaks a plate. A drop of 6.2 m does it.
+const HARD_LANDING := 11.0
+## And this breaks two: a drop of 11.5 m.
+const DEADLY_LANDING := 15.0
+## Someone who was thrown has no control, so it takes much less.
+const THROWN_LANDING := 6.0
 
 var plates := MAX_PLATES
 var can_heal := true
@@ -27,6 +33,13 @@ func tick(delta: float) -> void:
 	if can_heal and plates > 0 and plates < MAX_PLATES and _since_hit >= HEAL_DELAY:
 		plates += 1
 		_since_hit = 0.0
+
+
+## How many plates break when hitting a surface at `speed`.
+static func get_impact_damage(speed: float, was_thrown: bool) -> int:
+	if speed >= DEADLY_LANDING:
+		return 2
+	return 1 if speed >= (THROWN_LANDING if was_thrown else HARD_LANDING) else 0
 
 
 func lose(count: int) -> void:

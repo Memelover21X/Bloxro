@@ -72,6 +72,8 @@ A match is five rounds. The last one alive wins 3 points, and each kill is worth
 
 - Everyone has three armour plates. A punch breaks one, or two if it hits the head
   or you are diving. Plates grow back after 8 seconds without damage.
+- Falling more than about 6 m breaks a plate, and 11 m breaks two. Being thrown into
+  the floor or a wall also breaks one.
 - A shove doesn't hurt, but it knocks people back. If the brute then gets them,
   the kill is yours.
 - A grab lasts 1.5 seconds at most, then takes 4 seconds to recharge.

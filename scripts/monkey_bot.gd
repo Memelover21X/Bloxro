@@ -9,6 +9,9 @@ signal died
 
 enum Mode { GROUND, CLIMB, TOP, AIR }
 
+## Bots climb down rather than jump from higher than this, in metres.
+const SAFE_DROP := 5.5
+
 var level: GreyboxLevel
 var size := 1.0
 var climb_speed := 2.8
@@ -39,6 +42,8 @@ var arrived := false
 var _struggle_rate := 0.0
 ## Too shaken to do anything after a shove.
 var _dazed_time := 0.0
+## Counts down after being thrown. Until then, hitting something hurts more.
+var _thrown_time := 0.0
 var _path := PackedVector3Array()
 var _path_index := 0
 var _path_goal := Vector3.ZERO
@@ -69,6 +74,7 @@ func tick(delta: float) -> void:
 	if not alive or paused:
 		return
 	health.tick(delta)
+	_thrown_time -= delta
 	avatar.set_plates(health.plates)
 	if held:
 		struggle += _struggle_rate * delta
@@ -90,6 +96,7 @@ func revive(at: Vector3) -> void:
 	mode = Mode.GROUND
 	velocity = Vector3.ZERO
 	_dazed_time = 0.0
+	_thrown_time = 0.0
 	global_position = Vector3(at.x, head_height(), at.z)
 	health.restore(5.0)
 	avatar.visible = true
@@ -101,11 +108,8 @@ func hit(plates: int, push: Vector3, attacker: Node3D) -> void:
 	if not alive or health.safe_time > 0.0:
 		return
 	remember_attacker(attacker)
-	health.lose(plates)
-	if health.plates <= 0:
-		tear_apart()
-	else:
-		launch(push)
+	launch(push)
+	_wound(plates, push)
 
 
 ## Gets knocked back without being hurt.
@@ -114,6 +118,14 @@ func shove(push: Vector3, attacker: Node3D) -> void:
 		return
 	remember_attacker(attacker)
 	launch(push)
+	_dazed_time = 0.8
+
+
+## Sent flying by someone's grip. It will hurt if this ends against something.
+func throw(push: Vector3, attacker: Node3D) -> void:
+	remember_attacker(attacker)
+	launch(push)
+	_thrown_time = 3.0
 	_dazed_time = 0.8
 
 
@@ -149,6 +161,28 @@ func tear_apart() -> void:
 	avatar.visible = false
 	Debris.burst(get_parent(), global_position, avatar.fur)
 	died.emit()
+
+
+## Loses a plate to sudden death.
+func lose_plate() -> void:
+	_wound(1, Vector3.UP)
+
+
+## Breaks plates and sprays blood along `direction`.
+func _wound(plates: int, direction: Vector3) -> void:
+	health.lose(plates)
+	if health.plates <= 0:
+		tear_apart()
+	else:
+		Debris.spray(get_parent(), global_position + Vector3.DOWN * 0.3, direction, 8)
+
+
+## Called on hitting the ground or a wall. The brute is too tough to care.
+func _take_impact(speed: float, bounce: Vector3) -> void:
+	var damage := Health.get_impact_damage(speed, _thrown_time > 0.0)
+	if damage > 0 and not _is_big() and alive and health.safe_time <= 0.0:
+		_thrown_time = 0.0
+		_wound(damage, bounce)
 
 
 func head_height() -> float:
@@ -288,6 +322,8 @@ func _walk_on_top(target: Vector3, speed: float, delta: float) -> void:
 		mode = Mode.CLIMB
 	elif absf(level.height_at(next, feet + 0.3) - feet) < 0.5:
 		global_position = next
+	elif feet - level.height_at(next, feet) > SAFE_DROP and _can_climb_down(target):
+		mode = Mode.CLIMB
 	else:
 		# The edge. Hop off towards the target.
 		velocity = global_position.direction_to(flat_target) * 3.5 + Vector3.UP * 1.5
@@ -295,8 +331,19 @@ func _walk_on_top(target: Vector3, speed: float, delta: float) -> void:
 	_animate(delta, speed)
 
 
+## Finds the tower to climb down, instead of jumping off somewhere this high.
+func _can_climb_down(target: Vector3) -> bool:
+	if _is_big() or target.y > global_position.y - 1.0:
+		return false
+	_climb_box = level.box_near(global_position + Vector3.DOWN * (head_height() + 0.05), 1.5)
+	return _climb_box >= 0
+
+
 func _fall(delta: float) -> void:
 	velocity.y -= 9.8 * delta
+	var full_speed := velocity.length()
+	var impact := 0.0
+	var bounce := Vector3.UP
 	var feet := global_position.y - head_height()
 	var next := global_position + velocity * delta
 	var reach := room_reach - 0.4 * size
@@ -305,6 +352,8 @@ func _fall(delta: float) -> void:
 	var ground := level.height_at(global_position, feet + 0.1)
 	if level.box_at(Vector3(next.x, maxf(feet, ground + 0.1), next.z)) >= 0:
 		# Hit a wall, so drop straight down.
+		impact = Vector2(velocity.x, velocity.z).length()
+		bounce = -velocity
 		next.x = global_position.x
 		next.z = global_position.z
 		velocity.x = 0.0
@@ -312,12 +361,18 @@ func _fall(delta: float) -> void:
 	else:
 		ground = level.height_at(next, feet + 0.1)
 	if next.y - head_height() <= ground:
+		if -velocity.y > impact:
+			impact = -velocity.y
+			bounce = Vector3.UP
 		next.y = ground + head_height()
 		velocity = Vector3.ZERO
 		mode = Mode.TOP if ground > 0.1 else Mode.GROUND
 		_forget_path()
 	global_position = next
 	_animate(delta, 5.0)
+	if _thrown_time > 0.0 and impact > 1.0:
+		impact = full_speed  # Skidding along the ground hurts too.
+	_take_impact(impact, bounce)
 
 
 ## Swings the arms to match the speed, and places the visible body.

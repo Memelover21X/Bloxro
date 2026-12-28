@@ -4,6 +4,8 @@ extends RefCounted
 
 const RATE := 22050
 
+static var _splatter: AudioStreamWAV = null
+
 
 ## A low, rough growl.
 static func growl() -> AudioStreamWAV:
@@ -28,6 +30,23 @@ static func thud() -> AudioStreamWAV:
 		var time := float(i) / RATE
 		samples.append(sin(TAU * (70.0 - 90.0 * time) * time) * exp(-time * 18.0) * 0.9)
 	return _to_stream(samples)
+
+
+## A wet slap. It is only made once, as it plays often.
+static func splatter() -> AudioStreamWAV:
+	if _splatter != null:
+		return _splatter
+	var samples := PackedFloat32Array()
+	var smooth := 0.0
+	for i in int(RATE * 0.4):
+		var time := float(i) / RATE
+		var muffle := lerpf(0.5, 0.06, minf(time * 6.0, 1.0))
+		smooth = lerpf(smooth, randf_range(-1.0, 1.0), muffle)
+		var gurgle := 0.7 + 0.3 * sin(TAU * 23.0 * time)
+		var thump := sin(TAU * 85.0 * time) * exp(-time * 30.0)
+		samples.append((smooth * exp(-time * 11.0) * gurgle * 1.6 + thump * 0.6) * 0.8)
+	_splatter = _to_stream(samples)
+	return _splatter
 
 
 ## Two soft beats.

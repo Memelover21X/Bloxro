@@ -317,8 +317,10 @@ func _hold(delta: float) -> void:
 
 func _throw() -> void:
 	var direction := forward().rotated(Vector3.UP, randf_range(-0.5, 0.5))
-	target.let_go()
-	target.hit(1, direction * 10.0 + Vector3.UP * 5.0, self)
+	if randf() < 0.4:
+		target.throw(direction * 3.0 + Vector3.DOWN * 9.0, self)  # Into the floor.
+	else:
+		target.throw(direction * 10.0 + Vector3.UP * 5.0, self)
 	_enter(State.PUNCH)
 
 

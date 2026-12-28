@@ -270,9 +270,7 @@ func _zap_someone() -> void:
 	if survivors.is_empty():
 		return
 	var victim: Node3D = survivors.pick_random()
-	victim.health.lose(1)
-	if victim.health.plates <= 0:
-		victim.tear_apart()
+	victim.lose_plate()
 
 
 func _check_for_winner() -> void:

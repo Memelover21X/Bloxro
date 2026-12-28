@@ -72,7 +72,10 @@ func release(motion: Vector3) -> void:
 	var victim := holding
 	_forget_hold()
 	if victim.held and victim.holder == _owner:
-		victim.launch(motion.limit_length(6.0))
+		if motion.length() > SWING_SPEED:
+			victim.throw(motion.limit_length(8.0), _owner)
+		else:
+			victim.launch(motion)
 
 
 func _forget_hold() -> void:

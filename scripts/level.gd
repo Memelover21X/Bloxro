@@ -156,7 +156,7 @@ func _build_mood() -> void:
 		else:
 			at.y = 0.004
 			var width := random.randf_range(0.5, 1.8)
-			_add_scenery(at, Vector3(width, 0.006, width * 0.7), Debris.BLOOD, true)
+			_add_scenery(at, Vector3(width, 0.006, width * 0.7), BloodArt.DARK, true)
 
 
 func _add_scenery(at: Vector3, size: Vector3, color: Color, is_round := false) -> void:
