@@ -27,6 +27,7 @@ func _ready() -> void:
 	add_child(_match)
 	_victim = _match.friends[0]
 
+	_test_lobby()
 	_test_punch()
 	_test_head_punch()
 	_test_shove()
@@ -35,8 +36,30 @@ func _ready() -> void:
 	_test_credit()
 	_test_winning()
 	_test_showdown_ends()
+	_test_match_returns_to_lobby()
 	print("%d check(s) failed" % _failures if _failures else "All fighting checks passed")
 	get_tree().quit(1 if _failures else 0)
+
+
+func _test_lobby() -> void:
+	_check("everyone starts in the lobby", _match.phase == BotMatch.Phase.LOBBY)
+	_player.teleport(Vector3(0.0, 0.75, 55.1))
+	_swing(0.1, false)
+	_match.tick(DT)
+	_check("poking a board votes for it", _match.lobby.count_votes(1) == 1)
+	for i in roundi(40.0 / DT):
+		for friend in _match.friends:
+			friend.tick(DT)
+		_match.tick(DT)
+		if _match.phase == BotMatch.Phase.TRAVEL:
+			break
+	_check("all the bots vote too", _match.lobby.has_everyone_voted())
+	_check("the vote ends", _match.phase == BotMatch.Phase.TRAVEL)
+	for i in roundi(5.0 / DT):
+		_match.tick(DT)
+	_check("then the round starts", _match.phase == BotMatch.Phase.PLAYING)
+	_check("away from the lobby", _victim.global_position.z < 30.0)
+	_check("out in the main map", _player.global_position.distance_to(_match.player_start) < 1.0)
 
 
 func _test_punch() -> void:
@@ -105,6 +128,14 @@ func _test_winning() -> void:
 	for i in roundi(10.0 / DT):
 		_match.tick(DT)
 	_check("the next round starts", _match.round_number == 2 and _victim.alive)
+
+
+func _test_match_returns_to_lobby() -> void:
+	_match.round_number = BotMatch.ROUNDS
+	_match.is_over = true
+	for i in roundi(10.0 / DT):
+		_match.tick(DT)
+	_check("a finished match goes back to the lobby", _match.phase == BotMatch.Phase.LOBBY)
 
 
 func _test_showdown_ends() -> void:

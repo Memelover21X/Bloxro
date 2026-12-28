@@ -18,6 +18,11 @@ var health := Health.new()
 var avatar := MonkeyAvatar.new()
 var alive := true
 var held := false
+## Frozen in place, while a round isn't running.
+var paused := false
+## The room it is in, so that a shove can't knock it out.
+var room_middle := Vector3.ZERO
+var room_reach := GreyboxLevel.HALF_SIZE
 ## Who is holding this bot.
 var holder: Node3D = null
 var hold_point := Vector3.ZERO
@@ -61,7 +66,7 @@ func _physics_process(delta: float) -> void:
 
 ## Runs the bot for one physics tick. Subclasses add their decisions.
 func tick(delta: float) -> void:
-	if not alive:
+	if not alive or paused:
 		return
 	health.tick(delta)
 	avatar.set_plates(health.plates)
@@ -79,6 +84,9 @@ func tick(delta: float) -> void:
 func revive(at: Vector3) -> void:
 	alive = true
 	held = false
+	paused = false
+	room_middle = Vector3.ZERO
+	room_reach = GreyboxLevel.HALF_SIZE
 	mode = Mode.GROUND
 	velocity = Vector3.ZERO
 	_dazed_time = 0.0
@@ -291,9 +299,9 @@ func _fall(delta: float) -> void:
 	velocity.y -= 9.8 * delta
 	var feet := global_position.y - head_height()
 	var next := global_position + velocity * delta
-	var room := GreyboxLevel.HALF_SIZE - 0.4 * size
-	next.x = clampf(next.x, -room, room)
-	next.z = clampf(next.z, -room, room)
+	var reach := room_reach - 0.4 * size
+	next.x = clampf(next.x, room_middle.x - reach, room_middle.x + reach)
+	next.z = clampf(next.z, room_middle.z - reach, room_middle.z + reach)
 	var ground := level.height_at(global_position, feet + 0.1)
 	if level.box_at(Vector3(next.x, maxf(feet, ground + 0.1), next.z)) >= 0:
 		# Hit a wall, so drop straight down.

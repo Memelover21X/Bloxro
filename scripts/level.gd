@@ -30,6 +30,7 @@ var boxes: Array[AABB] = []
 ## Good places to run to: tunnels, back rooms and tower tops.
 var escape_spots: Array[Vector3] = []
 
+var _lamps: Array[FailingLamp] = []
 var _small_grid := AStarGrid2D.new()
 var _big_grid := AStarGrid2D.new()
 
@@ -45,6 +46,11 @@ func _ready() -> void:
 	_build_mood()
 	_map_floor(_small_grid, 0.3, 1.1)
 	_map_floor(_big_grid, 0.7, 2.4)
+
+
+func set_style(style: Dictionary) -> void:
+	for lamp in _lamps:
+		lamp.set_style(style["lamp_color"], style["lamp_energy"])
 
 
 ## Adds a solid box. `base` is the middle of its underside.
@@ -137,6 +143,7 @@ func _build_mood() -> void:
 		var lamp := FailingLamp.new()
 		lamp.position = spot
 		add_child(lamp)
+		_lamps.append(lamp)
 		_add_scenery(spot + Vector3.UP * 5.2, Vector3(0.03, 10.0, 0.03), Color(0.05, 0.05, 0.05))
 	var random := RandomNumberGenerator.new()
 	random.seed = 7

@@ -30,6 +30,12 @@ func _ready() -> void:
 	add_child(case)
 
 
+func set_style(color: Color, energy: float) -> void:
+	light_color = color
+	full_energy = energy
+	_bulb.emission = color
+
+
 func _process(delta: float) -> void:
 	_change_time -= delta
 	if _change_time <= 0.0:
@@ -45,4 +51,4 @@ func _process(delta: float) -> void:
 			_change_time = randf_range(0.3, 3.5)
 	_level = move_toward(_level, _goal, 12.0 * delta)
 	light_energy = full_energy * _level
-	_bulb.emission_energy_multiplier = 2.5 * _level
+	_bulb.emission_energy_multiplier = minf(full_energy, 1.6) * 1.5 * _level

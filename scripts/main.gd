@@ -15,10 +15,12 @@ var _reflection := MonkeyAvatar.new()
 var _match := BotMatch.new()
 var _voice: VoiceMeter
 var _dread := Dread.new()
+var _loading := LoadingScreen.new()
+var _is_loaded := false
 var _torch_button_down := false
 var _skip_button_down := false
 
-@onready var level: GreyboxLevel = $Level
+@onready var environment: Environment = $WorldEnvironment.environment
 @onready var player: ArmPlayer = $Player
 @onready var desktop: DesktopInput = $DesktopInput
 @onready var camera: XRCamera3D = $Player/XROrigin3D/XRCamera3D
@@ -44,25 +46,61 @@ func _ready() -> void:
 	else:
 		print("No headset found. Using desktop controls.")
 	$DesktopHud.visible = not _use_xr
-	player.hand_touched.connect(_on_hand_touched)
-	add_child(_reflection)
-	_reflection.set_hand_materials(player.left.material, player.right.material)
-	player.hurt.connect(_on_player_hurt)
-	player.struck.connect(_on_player_struck)
+	screen_label.text = _vr_problem
+	player.global_position = SPAWN
+	add_child(_loading)
+	_loading.setup(camera)
+	_load_game()
+
+
+## Builds the game one part at a time, so that the loading screen keeps moving.
+## In VR, a frozen picture is unpleasant.
+func _load_game() -> void:
+	_loading.open(LoadingScreen.TITLE, "Unlocking the doors...")
+	await _wait(1.0)
+	var level := GreyboxLevel.new()
+	add_child(level)
+	_loading.set_progress(0.3, "Failing the lights...")
+	await _wait(1.0)
+
 	_dread.heartbeat.connect(_on_heartbeat)
 	add_child(_dread)
-	player.teleport(SPAWN)
+	_loading.set_progress(0.55, "Waking the machines...")
+	await _wait(1.0)
+
+	player.hand_touched.connect(_on_hand_touched)
+	player.hurt.connect(_on_player_hurt)
+	player.struck.connect(_on_player_struck)
+	add_child(_reflection)
+	_reflection.set_hand_materials(player.left.material, player.right.material)
 	_match.level = level
 	_match.player = player
 	_match.player_start = SPAWN
 	_match.brute_enabled = brute_enabled
+	_match.travelling.connect(_on_travelling)
+	_match.arrived.connect(_loading.close)
 	add_child(_match)
+	_match.process_mode = Node.PROCESS_MODE_DISABLED
+	_loading.set_progress(0.8, "Feeding the brute...")
+	await _wait(1.0)
+
 	if brute_enabled and brute_hears_voice:
 		_voice = VoiceMeter.new()
 		add_child(_voice)
+	_loading.set_progress(1.0, "It knows you're here.")
+	await _wait(1.6)
+	_match.process_mode = Node.PROCESS_MODE_INHERIT
+	_is_loaded = true
+	_loading.close()
+
+
+func _wait(seconds: float) -> void:
+	await get_tree().create_timer(seconds).timeout
 
 
 func _physics_process(delta: float) -> void:
+	if not _is_loaded:
+		return
 	if _use_xr:
 		player.turn(right_controller.get_vector2("primary").x, delta)
 		player.step(
@@ -82,11 +120,19 @@ func _physics_process(delta: float) -> void:
 	if _voice != null and player.alive:
 		player.make_noise(_voice.get_loudness() * player.max_noise)
 	if player.global_position.y < -5.0:
-		player.teleport(SPAWN)
+		player.teleport(_match.get_safe_place())
 	_check_buttons()
 	_dread.tick(delta, player.global_position, _get_brute_distance())
 	_update_reflection()
 	_update_labels()
+
+
+## Hides the move from the lobby to the map behind the loading screen.
+func _on_travelling(style: Dictionary) -> void:
+	_loading.open(style["name"], "Entering...")
+	_loading.set_progress(1.0, "Entering...")
+	environment.fog_light_color = style["fog_color"]
+	environment.fog_density = style["fog_density"]
 
 
 ## Poses the copy behind the mirror frame, while the player stands near it.

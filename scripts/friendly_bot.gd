@@ -19,6 +19,8 @@ var brute: BruteBot
 ## Everyone it might fight, including itself.
 var rivals: Array = []
 var is_showdown := false
+## Set while it is waiting in the lobby.
+var lobby: Lobby = null
 
 var _goal := Vector3.ZERO
 var _goal_time := 0.0
@@ -29,16 +31,32 @@ var _windup := 0.0
 var _punch_time := 0.0
 var _tired_time := 0.0
 var _escape_time := 0.0
+var _vote_time := 0.0
+var _vote := 0
+var _poke_time := 0.0
 
 
 func revive(at: Vector3) -> void:
 	super(at)
+	lobby = null
 	is_showdown = false
 	_enemy = null
 	_grudge_time = 0.0
 	_goal_time = 0.0
 	_fleeing = false
 	_escape_time = 0.0
+
+
+## Joins the others in the lobby, to walk around and vote.
+func enter_lobby(new_lobby: Lobby, at: Vector3) -> void:
+	revive(at)
+	lobby = new_lobby
+	room_middle = Lobby.MIDDLE
+	room_reach = Lobby.HALF_DEPTH
+	_vote = randi_range(0, MapStyles.ALL.size() - 1)
+	_vote_time = randf_range(2.0, 11.0)
+	_poke_time = 0.0
+	_goal = lobby.get_random_spot()
 
 
 func remember_attacker(attacker: Node3D) -> void:
@@ -56,6 +74,9 @@ func hit(plates: int, push: Vector3, attacker: Node3D) -> void:
 
 
 func _think(delta: float) -> void:
+	if lobby != null:
+		_wait_in_lobby(delta)
+		return
 	_goal_time -= delta
 	_grudge_time -= delta
 	_punch_time -= delta
@@ -82,6 +103,47 @@ func _think(delta: float) -> void:
 		stay(delta)
 	else:
 		move_to(_goal, FLEE_SPEED if _fleeing else WALK_SPEED, delta)
+
+
+func _wait_in_lobby(delta: float) -> void:
+	_vote_time -= delta
+	_goal_time -= delta
+	_right_pose = Vector3.INF
+	if _poke_time > 0.0:
+		_poke_time -= delta
+		face(global_position + Vector3.FORWARD, delta)
+		_right_pose = Vector3(0.25, 0.15, -0.8)
+		stay(delta)
+		if _poke_time <= 0.0:
+			lobby.vote(self, _vote)
+			_goal = lobby.get_random_spot()
+			# Sometimes it changes its mind.
+			_vote = randi_range(0, MapStyles.ALL.size() - 1)
+			_vote_time = randf_range(4.0, 25.0)
+	elif _vote_time <= 0.0:
+		if _stroll_to(lobby.get_voting_spot(_vote), delta):
+			_poke_time = 0.6
+	elif _is_near_player():
+		face(player.global_position, delta)
+		_right_pose = Vector3(0.45 + 0.12 * sin(_vote_time * 9.0), 0.35, -0.2)
+		stay(delta)
+	elif _stroll_to(_goal, delta) and _goal_time <= 0.0:
+		_goal = lobby.get_random_spot()
+		_goal_time = randf_range(2.0, 5.0)
+
+
+## Walks straight there, as the lobby has a clear floor. True on arrival.
+func _stroll_to(spot: Vector3, delta: float) -> bool:
+	if mode != Mode.GROUND:
+		stay(delta)
+		return false
+	if global_position.distance_to(spot) < 0.05:
+		stay(delta)
+		return true
+	face(spot, delta)
+	global_position = global_position.move_toward(spot, WALK_SPEED * delta)
+	_animate(delta, WALK_SPEED)
+	return false
 
 
 func _find_enemy() -> bool:

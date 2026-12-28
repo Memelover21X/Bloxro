@@ -22,7 +22,7 @@ There is no multiplayer yet: you play against bots while a brute hunts you all.
 | Grab someone | Touch them, then squeeze grip | - |
 | Headlamp | A button | F |
 | Turn | Right thumbstick | Mouse |
-| Restart, or next round when dead | B button | R |
+| End the vote, restart, or next round when dead | B button | R |
 
 The hands glow green to red as the grip meter runs out. Blue walls are slick and
 can't be grabbed.
@@ -57,6 +57,14 @@ XR Mode as OpenXR and the Meta plugin as enabled.
 
 More detail: [Deploying to Android](https://docs.godotengine.org/en/stable/tutorials/xr/deploying_to_android.html)
 and [Exporting for Android](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_android.html).
+
+## Lobby
+
+The game opens on a loading screen, then everyone meets in the lobby. Poke a board
+to vote for a map before the 20 seconds run out; B ends the vote early. The bots
+vote too. For now the three maps share one layout and differ only in lighting and
+fog. They are listed in `scripts/map_styles.gd`. After five rounds, everyone goes
+back to the lobby.
 
 ## Rounds
 
