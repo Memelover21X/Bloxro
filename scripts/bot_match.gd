@@ -385,7 +385,7 @@ func _get_round_news() -> String:
 func _get_brute_message() -> String:
 	if brute == null:
 		return ""
-	var wake := brute.seconds_until_awake()
+	var wake: float = brute.seconds_until_awake()
 	if wake > 0.0:
 		return "The brute wakes in %d" % ceili(wake)
 	return _brute_messages.get(brute.state, "") if brute.target == player else ""
