@@ -1,11 +1,14 @@
 class_name MonkeyAvatar
 extends Node3D
-## A legless robot monkey built from simple shapes, or the dark brute version of
+## A legless cyborg monkey built from simple shapes, or the dark brute version of
 ## one. pose() places it in the world from a head and two hands.
 
 const METAL := Color(0.72, 0.74, 0.78)
 const DARK := Color(0.07, 0.08, 0.1)
 const RED_EYES := Color(1.0, 0.05, 0.02)
+const CYBER_EYE := Color(0.1, 0.75, 1.0)
+const GUNMETAL := Color(0.33, 0.35, 0.4)
+const SKIN := Color(0.62, 0.2, 0.18)
 const SHOULDER_WIDTH := 0.18
 const SHOULDER_DROP := 0.2
 
@@ -106,24 +109,29 @@ func _aim(direction: Vector3) -> Basis:
 	return Basis(across, along, across.cross(along))
 
 
+## Half living monkey, half machine. The right side of the head is metal.
 func _build_head() -> void:
 	_ball(_head, Vector3(0, 0.03, 0.02), Vector3(0.27, 0.26, 0.25), fur)
-	# A pale mask with a wide muzzle.
-	_ball(_head, Vector3(-0.05, 0.04, -0.07), Vector3(0.12, 0.13, 0.09), face)
-	_ball(_head, Vector3(0.05, 0.04, -0.07), Vector3(0.12, 0.13, 0.09), face)
+	_ball(_head, Vector3(0.043, 0.034, 0.02), Vector3(0.2, 0.262, 0.257), GUNMETAL)
+	# A raw seam where the two halves meet.
+	_ball(_head, Vector3(0.012, 0.034, 0.02), Vector3(0.07, 0.268, 0.262), SKIN)
 	_ball(_head, Vector3(0, -0.045, -0.09), Vector3(0.17, 0.11, 0.12), face)
 	_ball(_head, Vector3(0, -0.015, -0.15), Vector3(0.035, 0.02, 0.02), DARK)
-	_box(_head, Vector3(0, -0.065, -0.148), Vector3(0.09, 0.008, 0.01), DARK)
-	for side: float in [-1.0, 1.0]:
-		_ball(_head, Vector3(0.05 * side, 0.05, -0.108), Vector3(0.045, 0.055, 0.03), DARK)
-		_ball(_head, Vector3(0.056 * side, 0.062, -0.121), Vector3(0.014, 0.014, 0.01), Color.WHITE)
-		# Big round ears, bolted on.
-		_ball(_head, Vector3(0.155 * side, 0.04, 0.02), Vector3(0.13, 0.14, 0.05), fur)
-		_ball(_head, Vector3(0.16 * side, 0.04, 0.0), Vector3(0.085, 0.095, 0.03), face)
-		_ball(_head, Vector3(0.13 * side, 0.0, 0.0), Vector3(0.03, 0.03, 0.05), METAL)
-	# Antenna instead of a tuft of hair.
-	_tube(_head, Vector3(0, 0.19, 0.02), 0.008, 0.09, METAL)
-	_ball(_head, Vector3(0, 0.24, 0.02), Vector3(0.035, 0.035, 0.035), Color(1.0, 0.6, 0.1))
+	# The living side.
+	_ball(_head, Vector3(-0.055, 0.04, -0.07), Vector3(0.12, 0.13, 0.1), face)
+	_ball(_head, Vector3(-0.055, 0.05, -0.112), Vector3(0.045, 0.055, 0.03), DARK)
+	_ball(_head, Vector3(-0.049, 0.062, -0.126), Vector3(0.014, 0.014, 0.01), Color.WHITE)
+	_ball(_head, Vector3(-0.155, 0.04, 0.02), Vector3(0.13, 0.14, 0.05), fur)
+	_ball(_head, Vector3(-0.16, 0.04, 0.0), Vector3(0.085, 0.095, 0.03), face)
+	# The machine side: a glowing lens, a dish for an ear and a steel jaw.
+	_ball(_head, Vector3(0.06, 0.045, -0.085), Vector3(0.1, 0.1, 0.08), METAL)
+	_ball(_head, Vector3(0.062, 0.045, -0.116), Vector3(0.062, 0.062, 0.03), DARK)
+	_ball(_head, Vector3(0.063, 0.045, -0.126), Vector3(0.036, 0.036, 0.022), CYBER_EYE)
+	_ball(_head, Vector3(0.155, 0.04, 0.02), Vector3(0.12, 0.13, 0.045), METAL)
+	_ball(_head, Vector3(0.16, 0.04, 0.0), Vector3(0.07, 0.075, 0.03), GUNMETAL)
+	_box(_head, Vector3(0.025, -0.082, -0.1), Vector3(0.12, 0.035, 0.1), METAL)
+	_tube(_head, Vector3(0.09, 0.19, 0.04), 0.007, 0.12, METAL)
+	_ball(_head, Vector3(0.09, 0.25, 0.04), Vector3(0.025, 0.025, 0.025), RED_EYES)
 
 
 ## Barely a monkey any more: heavy brow, torn ear, metal teeth and red eyes.
@@ -146,6 +154,13 @@ func _build_brute_head() -> void:
 
 func _build_torso() -> void:
 	_tube(_torso, Vector3(0, -0.13, 0.03), 0.05, 0.1, METAL)
+	if not is_brute:
+		# Cables down the neck, and a metal shoulder and hip.
+		_tube(_torso, Vector3(0.045, -0.13, -0.01), 0.011, 0.14, SKIN)
+		_tube(_torso, Vector3(0.015, -0.13, -0.025), 0.011, 0.14, DARK)
+		_tube(_torso, Vector3(-0.02, -0.13, -0.02), 0.011, 0.14, CYBER_EYE)
+		_ball(_torso, Vector3(0.1, -0.29, 0.04), Vector3(0.17, 0.24, 0.23), GUNMETAL)
+		_ball(_torso, Vector3(0.04, -0.54, 0.04), Vector3(0.18, 0.21, 0.205), GUNMETAL)
 	_ball(_torso, Vector3(0, -0.33, 0.04), Vector3(0.34, 0.36, 0.24), fur)
 	_ball(_torso, Vector3(0, -0.52, 0.04), Vector3(0.24, 0.24, 0.2), fur)
 	if is_brute:
@@ -159,7 +174,7 @@ func _build_torso() -> void:
 		var angle := i * 0.3
 		var at := Vector3(0, -0.55 + 0.17 * (1.0 - cos(angle)), 0.14 + 0.022 * i + 0.05 * sin(angle))
 		var thickness := 0.06 - 0.0025 * i
-		_ball(_torso, at, Vector3.ONE * thickness, face if i > 9 else fur)
+		_ball(_torso, at, Vector3.ONE * thickness, GUNMETAL if i > 5 else fur)
 
 
 ## The three armour plates that show how much damage a robot can still take.
@@ -198,8 +213,10 @@ func _spike(parent: Node3D, at: Vector3, radius: float, height: float) -> void:
 
 func _build_arm(arm: Arm, side: float) -> void:
 	arm.side = side
-	arm.upper = _tube(self, Vector3.ZERO, 0.04 * size, 1.0, fur)
-	arm.lower = _tube(self, Vector3.ZERO, 0.035 * size, 1.0, fur)
+	# The right arm has been replaced by a machine.
+	var skin := GUNMETAL if side > 0.0 and not is_brute else fur
+	arm.upper = _tube(self, Vector3.ZERO, 0.04 * size, 1.0, skin)
+	arm.lower = _tube(self, Vector3.ZERO, 0.035 * size, 1.0, skin)
 	arm.elbow = _ball(self, Vector3.ZERO, Vector3.ONE * 0.095 * size, METAL)
 	_ball(_torso, Vector3(SHOULDER_WIDTH * side, -SHOULDER_DROP, 0), Vector3.ONE * 0.12, METAL)
 	arm.hand = Node3D.new()
@@ -243,10 +260,10 @@ func _add_part(parent: Node3D, mesh: Mesh, at: Vector3, color: Color) -> MeshIns
 	if not _materials.has(color):
 		var material := StandardMaterial3D.new()
 		material.albedo_color = color
-		material.roughness = 0.4 if color == METAL else 0.85
-		if color == RED_EYES:
+		material.roughness = 0.4 if color == METAL or color == GUNMETAL else 0.85
+		if color == RED_EYES or color == CYBER_EYE:
 			material.emission_enabled = true
-			material.emission = RED_EYES
+			material.emission = color
 			material.emission_energy_multiplier = 3.0
 		_materials[color] = material
 	var part := MeshInstance3D.new()

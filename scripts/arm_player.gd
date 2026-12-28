@@ -45,6 +45,15 @@ const SAMPLE_COUNT := 6
 @export var grip_seconds := 15.0
 @export var grip_refill_seconds := 3.0
 
+@export_group("Noise")
+## Hands that land slower than this are silent, in m/s.
+@export var quiet_hand_speed := 1.5
+## How far the noise carries for each m/s above that, in metres.
+@export var noise_per_speed := 4.0
+@export var max_noise := 22.0
+## How quickly a noise dies away, in metres per second.
+@export var noise_fade := 30.0
+
 @export_group("Turning")
 @export var smooth_turn := false
 @export var snap_degrees := 45.0
@@ -81,6 +90,8 @@ var held := false
 var hold_point := Vector3.ZERO
 ## How close the player is to breaking free, from 0 to 1.
 var struggle := 0.0
+## How far away the player can be heard, in metres.
+var noise := 0.0
 
 var _hands: Array[Hand] = []
 var _samples: Array[Vector3] = []
@@ -113,6 +124,7 @@ func step(
 	right_grip: bool
 ) -> void:
 	health.tick(delta)
+	noise = maxf(noise - noise_fade * delta, 0.0)
 	avatar.set_plates(health.plates)
 	if held and _has_head:
 		_count_shaking(delta, left_position, right_position)
@@ -144,7 +156,7 @@ func step(
 	var push := Vector3.ZERO
 	var touching_count := 0
 	for hand in _hands:
-		_update_hand(hand, predicted)
+		_update_hand(hand, predicted, delta)
 		if hand.touching:
 			push += hand.correction
 			touching_count += 1
@@ -213,6 +225,11 @@ func get_travel_speed() -> float:
 ## Where the player's head is and faces, in the world.
 func get_head() -> Transform3D:
 	return Transform3D(origin.basis * _head_basis, global_position)
+
+
+## Makes a sound that carries `distance` metres.
+func make_noise(distance: float) -> void:
+	noise = maxf(noise, minf(distance, max_noise))
 
 
 func hit(plates: int, push: Vector3) -> void:
@@ -302,9 +319,11 @@ func _setup_hand(hand: Hand, body: CharacterBody3D, side: float) -> void:
 	body.global_position = global_position
 
 
-func _update_hand(hand: Hand, head_position: Vector3) -> void:
+func _update_hand(hand: Hand, head_position: Vector3, delta: float) -> void:
 	var was_touching := hand.touching
+	var last_target := hand.target
 	hand.target = _hand_target(hand, head_position)
+	var landing_speed := hand.target.distance_to(last_target) / delta
 	hand.touching = false
 	hand.on_floor = false
 	hand.correction = Vector3.ZERO
@@ -330,6 +349,7 @@ func _update_hand(hand: Hand, head_position: Vector3) -> void:
 		if not was_touching:
 			var strength := clampf(hand.correction.length() / 0.05, 0.2, 1.0)
 			hand_touched.emit(hand == left, strength)
+			make_noise((landing_speed - quiet_hand_speed) * noise_per_speed)
 
 
 func _can_grab(hand: Hand) -> bool:

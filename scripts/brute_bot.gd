@@ -2,14 +2,20 @@ class_name BruteBot
 extends MonkeyBot
 ## The enemy: twice the size, long arms, and faster than any player.
 ##
-## Players can get away because it roars before chasing, winds up before
-## attacking, tires out, climbs slowly and can't fit through small gaps.
+## It prowls the map and hunts mostly by sound. Loud hands, running and talking
+## draw it in, but it sees poorly, so staying still and quiet can fool it. Once
+## it loses track of someone it searches nearby, then goes back to prowling.
+## It also roars before chasing, winds up before attacking, tires out, climbs
+## slowly and can't fit through small gaps.
 
-enum State { ASLEEP, ROAR, CHASE, WINDUP, PUNCH, GRAB, RIP, REST, TIRED, STUNNED, WANDER }
+enum State {
+	ASLEEP, PROWL, INVESTIGATE, SEARCH, ROAR, CHASE, WINDUP, PUNCH, GRAB, RIP, REST, TIRED, STUNNED
+}
 
 const WAKE_SECONDS := 20.0
 const CHASE_SPEED := 7.6
-const WANDER_SPEED := 3.0
+const PROWL_SPEED := 2.8
+const INVESTIGATE_SPEED := 4.5
 const ROAR_SECONDS := 1.5
 const WINDUP_SECONDS := 0.7
 const HOLD_SECONDS := 2.5
@@ -21,6 +27,18 @@ const BREATH_SECONDS := 6.0
 ## How long it tries for someone it can't reach before giving up on them.
 const PATIENCE_SECONDS := 5.0
 const ARM_REACH := 3.0
+## It only sees what is in front of it, and not far.
+const SIGHT_DISTANCE := 9.0
+const SIGHT_CONE := 0.5
+## Anything this close is noticed even in silence, unless a wall is between.
+const FEEL_DISTANCE := 2.5
+## A noise this close gives someone away completely.
+const PINPOINT_DISTANCE := 7.0
+## Walls make noises seem this much further away.
+const WALL_MUFFLING := 0.6
+## How long it chases blindly before admitting that it has lost someone.
+const MEMORY_SECONDS := 2.5
+const SEARCH_SECONDS := 10.0
 
 ## Everyone it hunts: the player and the friendly bots.
 var prey: Array = []
@@ -33,7 +51,11 @@ var _patience := PATIENCE_SECONDS
 var _clock := 0.0
 ## Who it has given up on, and until when.
 var _ignored := {}
-var _wander_goal := Vector3.ZERO
+## Where it last saw or heard someone.
+var _clue := Vector3.ZERO
+var _blind_time := 0.0
+var _roam_goal := Vector3.ZERO
+var _listen_time := 0.0
 var _step_time := 0.0
 var _growl := AudioStreamPlayer3D.new()
 var _thud := AudioStreamPlayer3D.new()
@@ -75,7 +97,7 @@ func _think(delta: float) -> void:
 		_pose_hands(Vector3(0.3, -0.69, -0.3), Vector3(-0.3, -0.69, -0.3))
 		stay(delta)
 		if _state_time >= WAKE_SECONDS:
-			_start_hunt()
+			_start_prowl()
 	elif state == State.ROAR:
 		_roar(delta)
 	elif state == State.CHASE:
@@ -91,8 +113,10 @@ func _think(delta: float) -> void:
 		_hold(delta)
 	elif state == State.RIP:
 		_rip(delta)
-	elif state == State.WANDER:
-		_wander(delta)
+	elif state == State.PROWL or state == State.SEARCH:
+		_roam(delta)
+	elif state == State.INVESTIGATE:
+		_investigate(delta)
 	else:
 		_recover(delta)
 
@@ -102,21 +126,77 @@ func _enter(next: State) -> void:
 	_state_time = 0.0
 
 
-func _start_hunt() -> void:
-	target = _pick_target()
+func _start_prowl() -> void:
+	target = null
+	_roam_goal = _random_spot(Vector3.ZERO, GreyboxLevel.HALF_SIZE - 4.0)
+	_enter(State.PROWL)
+
+
+## Looks around the last clue before giving up.
+func _start_search() -> void:
+	_roam_goal = _clue
+	_enter(State.SEARCH)
+
+
+func _start_hunt(found: Node3D) -> void:
+	target = found
+	_clue = found.global_position
+	_blind_time = 0.0
 	_patience = PATIENCE_SECONDS
 	_breath = BREATH_SECONDS
-	if target == null:
-		_enter(State.WANDER)
-		_wander_goal = global_position
-	else:
-		_enter(State.ROAR)
-		_growl.play()
+	_enter(State.ROAR)
+	_growl.play()
+
+
+## Notices anyone it can see, or reacts to the loudest noise. Returns true if
+## that changed what it is doing.
+func _use_senses() -> bool:
+	var loudest: Node3D = null
+	var loudest_margin := 0.0
+	for candidate in prey:
+		if not _can_hunt(candidate) or _ignored.get(candidate, 0.0) > _clock:
+			continue
+		var margin := _hearing_margin(candidate)
+		var distance := global_position.distance_to(candidate.global_position)
+		if _can_spot(candidate) or (margin > 0.0 and distance < PINPOINT_DISTANCE):
+			_start_hunt(candidate)
+			return true
+		if margin > loudest_margin:
+			loudest = candidate
+			loudest_margin = margin
+	if loudest == null:
+		return false
+	target = loudest
+	# It only knows roughly where a distant noise came from.
+	var blur := global_position.distance_to(loudest.global_position) * 0.12
+	_clue = _random_spot(loudest.global_position, blur)
+	_clue.y = loudest.global_position.y
+	_enter(State.INVESTIGATE)
+	return true
+
+
+## Above zero when it can hear someone. Louder and closer gives a bigger number.
+func _hearing_margin(candidate: Node3D) -> float:
+	var ears := global_position
+	var carry: float = candidate.noise
+	if not level.can_see(ears, candidate.global_position):
+		carry *= WALL_MUFFLING
+	return carry - ears.distance_to(candidate.global_position)
+
+
+func _can_spot(candidate: Node3D) -> bool:
+	var gap: Vector3 = candidate.global_position - global_position
+	var distance := gap.length()
+	if distance > SIGHT_DISTANCE:
+		return false
+	if distance > FEEL_DISTANCE and forward().dot(gap / distance) < SIGHT_CONE:
+		return false
+	return level.can_see(global_position, candidate.global_position)
 
 
 func _roar(delta: float) -> void:
 	if not _can_hunt(target):
-		_start_hunt()
+		_start_prowl()
 		return
 	face(target.global_position, delta)
 	_pose_hands(Vector3(0.9, 0.5, -0.2), Vector3(-0.9, 0.5, -0.2))
@@ -127,9 +207,14 @@ func _roar(delta: float) -> void:
 
 func _chase(delta: float) -> void:
 	if not _can_hunt(target):
-		_start_hunt()
+		_start_prowl()
 		return
-	move_to(target.global_position, CHASE_SPEED, delta)
+	if _can_spot(target) or _hearing_margin(target) > 0.0:
+		_clue = target.global_position
+		_blind_time = 0.0
+	else:
+		_blind_time += delta
+	move_to(_clue, CHASE_SPEED, delta)
 	_stomp(delta)
 	if mode == Mode.AIR:
 		return
@@ -142,7 +227,9 @@ func _chase(delta: float) -> void:
 		_patience -= delta
 	if _patience <= 0.0:
 		_ignored[target] = _clock + 10.0
-		_start_hunt()
+		_start_prowl()
+	elif _blind_time > MEMORY_SECONDS:
+		_start_search()
 	elif _breath <= 0.0:
 		_enter(State.TIRED)
 
@@ -217,31 +304,47 @@ func _recover(delta: float) -> void:
 	elif state == State.STUNNED:
 		seconds = STUNNED_SECONDS
 	if _state_time >= seconds:
-		_start_hunt()
+		_start_search()
 
 
-func _wander(delta: float) -> void:
-	move_to(_wander_goal, WANDER_SPEED, delta)
+## Prowls the whole map, or searches around a clue. Stops to listen on the way.
+func _roam(delta: float) -> void:
+	if _use_senses():
+		return
+	if _listen_time > 0.0:
+		_listen_time -= delta
+		# Turn slowly from side to side.
+		yaw += sin(_listen_time * 2.5) * 1.6 * delta
+		stay(delta)
+	else:
+		var speed := INVESTIGATE_SPEED if state == State.SEARCH else PROWL_SPEED
+		move_to(_roam_goal, speed, delta)
+		_stomp(delta)
+		if arrived:
+			_listen_time = randf_range(1.0, 2.5)
+			_roam_goal = (
+				_random_spot(_clue, 6.0)
+				if state == State.SEARCH
+				else _random_spot(Vector3.ZERO, GreyboxLevel.HALF_SIZE - 4.0)
+			)
+	if state == State.SEARCH and _state_time > SEARCH_SECONDS:
+		_start_prowl()
+
+
+## Goes to see what made a noise.
+func _investigate(delta: float) -> void:
+	# A fresh noise updates the clue, twice a second at most.
+	if _state_time > 0.5 and _use_senses():
+		return
+	move_to(_clue, INVESTIGATE_SPEED, delta)
 	_stomp(delta)
-	if arrived:
-		var reach := GreyboxLevel.HALF_SIZE - 4.0
-		var spot := Vector3(randf_range(-reach, reach), 0.0, randf_range(-reach, reach))
-		_wander_goal = level.nearest_free(spot, true) + Vector3.UP * head_height()
-	if _state_time > 2.0 and _pick_target() != null:
-		_start_hunt()
+	if arrived or _state_time > 12.0:
+		_start_search()
 
 
-func _pick_target() -> Node3D:
-	var best: Node3D = null
-	var best_distance := INF
-	for candidate in prey:
-		if not _can_hunt(candidate) or _ignored.get(candidate, 0.0) > _clock:
-			continue
-		var distance := global_position.distance_to(candidate.global_position)
-		if distance < best_distance:
-			best = candidate
-			best_distance = distance
-	return best
+func _random_spot(middle: Vector3, reach: float) -> Vector3:
+	var shift := Vector3(randf_range(-reach, reach), 0.0, randf_range(-reach, reach))
+	return level.nearest_free(middle + shift, true) + Vector3.UP * head_height()
 
 
 func _can_hunt(candidate: Node3D) -> bool:

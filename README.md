@@ -57,11 +57,19 @@ and [Exporting for Android](https://docs.godotengine.org/en/stable/tutorials/exp
 
 ## The brute
 
-It sleeps for 20 seconds, then hunts you and the friendly bots. It is faster than
-you, but it roars first, tires after 6 seconds, climbs slowly and can't fit through
-tunnels, crawl holes or the wall-jump corridor. If it grabs you, shake your hands to
-break free. Turn off `Brute Enabled` on the root of `scenes/main.tscn` to practise
-without it. Its timings are at the top of `scripts/brute_bot.gd`.
+It sleeps for 20 seconds, then prowls the map listening for you and the friendly
+bots. Loud slaps, running and talking draw it in. It sees poorly, so moving gently,
+staying quiet and keeping out from in front of it all work. If it loses you, it
+searches nearby and then goes back to prowling.
+
+It is faster than you, but it roars first, tires after 6 seconds, climbs slowly and
+can't fit through tunnels, crawl holes or the wall-jump corridor. If it grabs you,
+shake your hands to break free.
+
+The game asks to use the microphone so that the brute can hear you. It only checks
+how loud you are, and never records or sends anything. On the root of
+`scenes/main.tscn` you can turn off `Brute Hears Voice` or `Brute Enabled`. The
+brute's senses and timings are at the top of `scripts/brute_bot.gd`.
 
 ## Tuning
 

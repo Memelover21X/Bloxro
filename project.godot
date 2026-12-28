@@ -3,10 +3,14 @@ config_version=5
 
 [application]
 
-config/name="Bloxro v7"
+config/name="Bloxro v8"
 run/main_scene="res://scenes/main.tscn"
-config/version="7"
+config/version="8"
 config/features=PackedStringArray("4.4", "GL Compatibility")
+
+[audio]
+
+driver/enable_input=true
 
 [layer_names]
 

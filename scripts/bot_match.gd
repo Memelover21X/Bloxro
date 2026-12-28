@@ -20,6 +20,8 @@ var friends: Array[FriendlyBot] = []
 ## Dead characters, and how long until each comes back.
 var _waiting := {}
 var _chase_messages := {
+	BruteBot.State.INVESTIGATE: "It heard you. Stay quiet!",
+	BruteBot.State.SEARCH: "It's searching for you...",
 	BruteBot.State.ROAR: "It's after you. RUN!",
 	BruteBot.State.TIRED: "It's out of breath. Get away!",
 	BruteBot.State.STUNNED: "You broke free. RUN!",

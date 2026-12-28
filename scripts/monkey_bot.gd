@@ -21,6 +21,8 @@ var held := false
 var hold_point := Vector3.ZERO
 ## How close a held bot is to breaking free, from 0 to 1.
 var struggle := 0.0
+## How far away this bot can be heard, in metres.
+var noise := 0.0
 var mode := Mode.GROUND
 var velocity := Vector3.ZERO
 var yaw := 0.0
@@ -288,6 +290,7 @@ func _fall(delta: float) -> void:
 ## Swings the arms to match the speed, and places the visible body.
 func _animate(delta: float, speed: float) -> void:
 	_speed_shown = move_toward(_speed_shown, speed, 20.0 * delta)
+	noise = _speed_shown * 3.0
 	# This rate makes each hand stay still on the ground while it pushes.
 	_gait = fmod(_gait + delta * TAU * _speed_shown / (1.8 * size), TAU)
 	var ease_in := minf(18.0 * delta, 1.0)

@@ -5,12 +5,15 @@ const SPAWN := Vector3(0, 1.0, 4)
 
 ## Turn this off to practise moving without being hunted.
 @export var brute_enabled := true
+## Lets the brute hear the player's real voice through the microphone.
+@export var brute_hears_voice := true
 
 var _xr: XRInterface
 var _use_xr := false
 var _vr_problem := ""
 var _reflection := MonkeyAvatar.new()
 var _match := BotMatch.new()
+var _voice: VoiceMeter
 
 @onready var level: GreyboxLevel = $Level
 @onready var player: ArmPlayer = $Player
@@ -47,6 +50,9 @@ func _ready() -> void:
 	_match.player_start = SPAWN
 	_match.brute_enabled = brute_enabled
 	add_child(_match)
+	if brute_enabled and brute_hears_voice:
+		_voice = VoiceMeter.new()
+		add_child(_voice)
 
 
 func _physics_process(delta: float) -> void:
@@ -66,6 +72,8 @@ func _physics_process(delta: float) -> void:
 		camera.transform = desktop.head
 		player.step(delta, desktop.head, desktop.left, desktop.right, desktop.grip, desktop.grip)
 
+	if _voice != null and player.alive:
+		player.make_noise(_voice.get_loudness() * player.max_noise)
 	if player.global_position.y < -5.0 or _wants_restart():
 		player.revive(SPAWN)
 	_update_reflection()
@@ -141,12 +149,13 @@ func _pulse_failing_grip() -> void:
 
 
 func _update_labels() -> void:
-	var stats := "Bloxro v%s\n%.1f m/s\nheight %.1f m\ngrip %d%%\narmour %d" % [
+	var stats := "Bloxro v%s\n%.1f m/s\nheight %.1f m\ngrip %d%%\narmour %d\nnoise %d m" % [
 		ProjectSettings.get_setting("application/config/version", "?"),
 		player.get_travel_speed(),
 		player.global_position.y,
 		roundi(player.grip_left * 100.0),
 		player.health.plates,
+		roundi(player.noise),
 	]
 	wrist_label.text = stats
 	message_label.text = _match.get_message()
