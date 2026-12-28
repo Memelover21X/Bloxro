@@ -128,3 +128,5 @@ list and in the game. Set it with `tools/set_version.sh <number>`.
     godot --headless --path . res://tests/test_movement.tscn
     godot --headless --path . res://tests/test_bots.tscn
     godot --headless --path . res://tests/test_fighting.tscn
+
+.
