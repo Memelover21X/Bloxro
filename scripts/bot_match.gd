@@ -1,0 +1,531 @@
+class_name BotMatch
+extends Node3D
+## Runs the game: everyone votes for a map in the lobby, then plays five rounds
+## on it with the brute hunting them. The last one alive wins each round.
+
+## Everyone is about to be moved to the map with this style.
+signal travelling(style: Dictionary)
+signal arrived
+## Something happened to a guest, whose headset needs to know.
+signal told(guest_id: int, kind: String, push: Vector3, amount: int, by_id: int)
+
+enum Phase { LOBBY, TRAVEL, PLAYING }
+
+const VOTE_SECONDS := 20.0
+## The countdown drops to this once everyone has voted.
+const VOTE_CLOSING_SECONDS := 4.0
+const RESULT_SECONDS := 3.0
+const TRAVEL_SECONDS := 4.0
+const ROUNDS := 5
+const KILL_POINTS := 1
+const WIN_POINTS := 3
+## When healing stops and the bots turn on everyone.
+const SHOWDOWN_TIME := 120.0
+## When a random survivor starts losing a plate every few seconds.
+const SUDDEN_DEATH_TIME := 210.0
+const SUDDEN_DEATH_STEP := 3.0
+## A dead player never has to wait much longer than this.
+const GHOST_WAIT := 40.0
+const BREAK_SECONDS := 9.0
+const BRUTE_START := Vector3(-23, 0, -23)
+## With fewer players than this, bots make up the numbers.
+const FEWEST_FIGHTERS := 4
+## Everyone has a number, which is the same on every headset. Players are 1 to
+## 99, and the host is always 1.
+const HOST_ID := 1
+const FIRST_BOT_ID := 101
+const BRUTE_ID := 200
+## The layout of a fighter in encode().
+const ENTRY_SIZE := 7
+const FLAG_ALIVE := 1
+const FLAG_SAFE := 2
+const HUMAN_COLORS: Array[Color] = [
+	Color(0.16, 0.42, 0.45), Color(0.75, 0.1, 0.1), Color(0.12, 0.25, 0.8), Color(0.15, 0.6, 0.2),
+	Color(0.9, 0.4, 0.6), Color(0.85, 0.85, 0.85), Color(0.45, 0.28, 0.15), Color(0.6, 0.85, 0.1)
+]
+const HUMAN_NAMES: Array[String] = [
+	"Teal", "Red", "Blue", "Green", "Pink", "White", "Brown", "Lime"
+]
+## Where players start in the map. The first is only used if none is set.
+const HUMAN_STARTS: Array[Vector3] = [
+	Vector3(0, 1, 4), Vector3(-9, 1, 0), Vector3(9, 1, 5), Vector3(-7, 1, 15),
+	Vector3(12, 1, 15), Vector3(-10, 1, -16), Vector3(9, 1, -16), Vector3(0, 1, 23)
+]
+const LOBBY_STARTS: Array[Vector3] = [
+	Lobby.PLAYER_START, Vector3(1.5, 1, 62.5), Vector3(-1.5, 1, 62.5), Vector3(3, 1, 63.5),
+	Vector3(-3, 1, 63.5), Vector3(1.5, 1, 64.5), Vector3(-1.5, 1, 64.5), Vector3(0, 1, 64.5)
+]
+const FRIEND_COLORS: Array[Color] = [
+	Color(0.9, 0.45, 0.1), Color(0.5, 0.25, 0.75), Color(0.85, 0.7, 0.1)
+]
+const FRIEND_NAMES: Array[String] = ["Orange", "Purple", "Yellow"]
+const FRIEND_STARTS: Array[Vector3] = [Vector3(9, 0, 0), Vector3(-9, 0, 10), Vector3(7, 0, 14)]
+
+var level: GreyboxLevel
+var player: ArmPlayer
+var player_start := Vector3.ZERO
+var brute_enabled := true
+## A BruteBot, or a BrutePuppet for guests.
+var brute: Node3D
+var friends: Array[FriendlyBot] = []
+var lobby: Lobby
+var phase := Phase.LOBBY
+var style_index := 0
+var round_number := 1
+var round_time := 0.0
+var is_over := false
+## Points in this match, for the player and each friendly bot.
+var scores := {}
+
+var _names := {}
+var _ids := {}
+var _by_id := {}
+var _fighters: Array = []
+## The local player and any guests, in the order they joined.
+var _humans: Array = []
+var _sudden_death_at := SUDDEN_DEATH_TIME
+var _break_time := 0.0
+var _vote_time := 0.0
+var _travel_time := 0.0
+var _is_vote_over := false
+var _winner: Node3D = null
+var _brute_messages := {
+	BruteBot.State.INVESTIGATE: "It heard you. Stay quiet!",
+	BruteBot.State.SEARCH: "It's searching for you...",
+	BruteBot.State.ROAR: "It's after you. RUN!",
+	BruteBot.State.TIRED: "It's out of breath. Get away!",
+	BruteBot.State.STUNNED: "It's stunned. RUN!",
+}
+
+
+func _ready() -> void:
+	if lobby == null:
+		lobby = Lobby.new()
+		add_child(lobby)
+		lobby.build(level)
+	lobby.names = _names
+	_dress_player(HOST_ID)
+	_humans.append(player)
+	_add_fighter(player, HOST_ID)
+	if brute_enabled:
+		brute = BruteBot.new()
+		brute.level = level
+		brute.position = BRUTE_START + Vector3.UP * 1.5
+		brute.prey = _fighters
+		add_child(brute)
+		_ids[brute] = BRUTE_ID
+		_by_id[BRUTE_ID] = brute
+	_fill_with_bots()
+	open_lobby()
+
+
+## Lets go of the player, before this match is thrown away.
+func shut_down() -> void:
+	player.fists.release(Vector3.ZERO)
+	player.fists.rivals = []
+	player.let_go()
+	player.died.disconnect(_on_died.bind(player))
+	lobby.clear_votes()
+
+
+func _physics_process(delta: float) -> void:
+	tick(delta)
+
+
+func tick(delta: float) -> void:
+	if phase == Phase.LOBBY:
+		_run_vote(delta)
+		return
+	if phase == Phase.TRAVEL:
+		_travel_time -= delta
+		if _travel_time <= 0.0:
+			start_round()
+			arrived.emit()
+		return
+	if is_over:
+		_break_time -= delta
+		if _break_time <= 0.0:
+			_next_round()
+		return
+	var was_showdown := round_time >= SHOWDOWN_TIME
+	var before := round_time
+	round_time += delta
+	if round_time >= SHOWDOWN_TIME and not was_showdown:
+		_start_showdown()
+	if round_time >= _sudden_death_at:
+		var step := floori((round_time - _sudden_death_at) / SUDDEN_DEATH_STEP)
+		if step > floori((before - _sudden_death_at) / SUDDEN_DEATH_STEP):
+			_zap_someone()
+	_check_for_winner()
+
+
+## Brings everyone to the lobby for a new match.
+func open_lobby() -> void:
+	phase = Phase.LOBBY
+	is_over = false
+	round_number = 1
+	_vote_time = VOTE_SECONDS
+	_is_vote_over = false
+	for fighter in _fighters:
+		scores[fighter] = 0
+	lobby.clear_votes()
+	lobby.highlight(-1)
+	_fill_with_bots()
+	for i in _humans.size():
+		_humans[i].revive(LOBBY_STARTS[i % LOBBY_STARTS.size()])
+	for i in friends.size():
+		friends[i].enter_lobby(lobby, Lobby.BOT_STARTS[i])
+	if brute != null:
+		brute.go_to_sleep(BRUTE_START)
+		brute.paused = true
+
+
+## Where to put the player if they ever fall out of the world.
+func get_safe_place() -> Vector3:
+	return player_start if phase == Phase.PLAYING else Lobby.PLAYER_START
+
+
+## Puts everyone back at their starting places.
+func start_round() -> void:
+	phase = Phase.PLAYING
+	is_over = false
+	round_time = 0.0
+	_sudden_death_at = SUDDEN_DEATH_TIME
+	for i in _humans.size():
+		_humans[i].revive(player_start if i == 0 else HUMAN_STARTS[i % HUMAN_STARTS.size()])
+	for i in friends.size():
+		friends[i].revive(FRIEND_STARTS[i])
+	if brute != null:
+		brute.go_to_sleep(BRUTE_START)
+
+
+## Ends the vote, restarts the round, or moves on to the next one if the player
+## is out of it.
+func skip() -> void:
+	if phase == Phase.LOBBY:
+		_vote_time = minf(_vote_time, 0.0)
+	elif phase == Phase.TRAVEL:
+		return
+	elif player.alive and not is_over:
+		start_round()
+	else:
+		_next_round()
+
+
+## Short advice to show in front of the player, or nothing.
+func get_message() -> String:
+	if phase != Phase.PLAYING:
+		return _get_lobby_message()
+	if is_over:
+		return "%s\n%s" % [_describe_result(), get_scoreboard()]
+	if player.held:
+		return "SHAKE YOUR HANDS\nTO BREAK FREE!"
+	if not player.alive:
+		return _get_ghost_message()
+	var news := _get_round_news()
+	return news if news != "" else _get_brute_message()
+
+
+func get_fighter(id: int) -> Node3D:
+	return _by_id.get(id)
+
+
+func get_fighters() -> Array:
+	return _fighters
+
+
+## Adds someone who is playing on another headset.
+func add_guest(id: int) -> void:
+	var guest := _add_puppet(id)
+	guest.is_on_host = true
+	_humans.append(guest)
+	if phase == Phase.LOBBY:
+		_fill_with_bots()
+		guest.revive(LOBBY_STARTS[(_humans.size() - 1) % LOBBY_STARTS.size()])
+		if not _is_vote_over:
+			_vote_time = maxf(_vote_time, 12.0)
+	else:
+		# They watch until the next round.
+		guest.become_ghost(HUMAN_STARTS[(_humans.size() - 1) % HUMAN_STARTS.size()])
+
+
+func remove_guests() -> void:
+	for human in _humans.duplicate():
+		if human != player:
+			remove_fighter(_ids[human])
+
+
+func remove_fighter(id: int) -> void:
+	var fighter: Node3D = _by_id.get(id)
+	if fighter == null or fighter == player:
+		return
+	if player.fists.holding == fighter:
+		player.fists.release(Vector3.ZERO)
+	for other in _fighters:
+		if other.held and other.holder == fighter:
+			other.let_go()
+		other.health.forget(fighter)
+	for friend in friends:
+		friend.forget(fighter)
+	if brute != null:
+		brute.forget(fighter)
+	if _winner == fighter:
+		_winner = null
+	var was_human := _humans.has(fighter)
+	_humans.erase(fighter)
+	_fighters.erase(fighter)
+	_names.erase(fighter)
+	scores.erase(fighter)
+	_ids.erase(fighter)
+	_by_id.erase(id)
+	lobby.forget(fighter)
+	_share_fighters()
+	fighter.queue_free()
+	if was_human and phase == Phase.LOBBY:
+		_fill_with_bots()
+
+
+func take_vote(voter: Node3D, board: int) -> void:
+	var is_board := board >= 0 and board < MapStyles.ALL.size()
+	if phase == Phase.LOBBY and not _is_vote_over and is_board:
+		lobby.vote(voter, board)
+
+
+## Everything a guest needs to know, except how other guests are moving.
+func encode() -> Dictionary:
+	var entries := []
+	for fighter in _fighters:
+		var flags := FLAG_ALIVE if fighter.alive else 0
+		if fighter.health.safe_time > 0.0:
+			flags |= FLAG_SAFE
+		entries.append([
+			_ids[fighter],
+			scores[fighter],
+			fighter.health.plates,
+			flags,
+			_ids.get(fighter.holder, 0) if fighter.held else 0,
+			0 if fighter is Puppet else NetPack.pack_pose(fighter.avatar),
+			NetPack.pack_vector(fighter.hold_point) if fighter.held else 0,
+		])
+	var votes := []
+	for voter in lobby.get_votes():
+		votes.append([_ids[voter], lobby.get_votes()[voter]])
+	var news := {
+		"p": phase,
+		"r": round_number,
+		"rt": snappedf(round_time, 0.01),
+		"sd": snappedf(_sudden_death_at, 0.01),
+		"vt": snappedf(maxf(_vote_time, 0.0), 0.01),
+		"vo": _is_vote_over,
+		"s": style_index,
+		"o": is_over,
+		"w": _ids.get(_winner, 0),
+		"v": votes,
+		"f": entries,
+	}
+	if brute != null:
+		news["b"] = [
+			brute.state,
+			snappedf(brute.seconds_until_awake(), 0.1),
+			_ids.get(brute.target, 0),
+			NetPack.pack_pose(brute.avatar),
+		]
+	return news
+
+
+func get_scoreboard() -> String:
+	var lines := ""
+	for fighter in _fighters:
+		lines += "%s %d   " % [_names[fighter], scores[fighter]]
+	return lines.strip_edges()
+
+
+func _get_ghost_message() -> String:
+	return "You're a ghost. Watch the others,\nor press B for the next round"
+
+
+func _get_lobby_message() -> String:
+	if _is_vote_over:
+		return "%s wins the vote!" % MapStyles.ALL[style_index]["name"]
+	return "Poke a board to vote\n%d" % ceili(_vote_time)
+
+
+func _run_vote(delta: float) -> void:
+	for fighter in _fighters:
+		fighter.health.safe_time = 1.0  # No fighting in the lobby.
+	_vote_time -= delta
+	if _is_vote_over:
+		if _vote_time <= -RESULT_SECONDS:
+			phase = Phase.TRAVEL
+			_travel_time = TRAVEL_SECONDS
+			travelling.emit(MapStyles.ALL[style_index])
+		return
+	lobby.poke(player, player.left.body.global_position)
+	lobby.poke(player, player.right.body.global_position)
+	if lobby.has_everyone_voted():
+		_vote_time = minf(_vote_time, VOTE_CLOSING_SECONDS)
+	if _vote_time <= 0.0:
+		_is_vote_over = true
+		_vote_time = 0.0
+		style_index = lobby.pick_winner()
+		lobby.highlight(style_index)
+		level.set_style(MapStyles.ALL[style_index])
+
+
+func _get_round_news() -> String:
+	if round_time < 5.0:
+		return "Round %d of %d\nLast one alive wins" % [round_number, ROUNDS]
+	if round_time >= _sudden_death_at:
+		return "SUDDEN DEATH!"
+	if round_time >= SHOWDOWN_TIME and round_time < SHOWDOWN_TIME + 5.0:
+		return "SHOWDOWN!\nNo healing. Trust nobody."
+	return ""
+
+
+func _get_brute_message() -> String:
+	if brute == null:
+		return ""
+	var wake := brute.seconds_until_awake()
+	if wake > 0.0:
+		return "The brute wakes in %d" % ceili(wake)
+	return _brute_messages.get(brute.state, "") if brute.target == player else ""
+
+
+func _add_fighter(fighter: Node3D, id: int) -> void:
+	_fighters.append(fighter)
+	_ids[fighter] = id
+	_by_id[id] = fighter
+	scores[fighter] = 0
+	if fighter == player:
+		_names[fighter] = "You"
+	elif id >= FIRST_BOT_ID:
+		_names[fighter] = FRIEND_NAMES[(id - FIRST_BOT_ID) % FRIEND_NAMES.size()]
+	else:
+		_names[fighter] = HUMAN_NAMES[(id - 1) % HUMAN_NAMES.size()]
+	fighter.died.connect(_on_died.bind(fighter))
+
+
+func _add_puppet(id: int) -> Puppet:
+	var puppet := Puppet.new()
+	if id >= FIRST_BOT_ID:
+		puppet.avatar.fur = FRIEND_COLORS[(id - FIRST_BOT_ID) % FRIEND_COLORS.size()]
+	else:
+		puppet.avatar.fur = HUMAN_COLORS[(id - 1) % HUMAN_COLORS.size()]
+	add_child(puppet)
+	puppet.passed_on.connect(_on_puppet_passed_on.bind(puppet))
+	_add_fighter(puppet, id)
+	_share_fighters()
+	return puppet
+
+
+func _on_puppet_passed_on(
+	kind: String, push: Vector3, amount: int, by: Node3D, puppet: Node3D
+) -> void:
+	told.emit(_ids[puppet], kind, push, amount, _ids.get(by, 0))
+
+
+## Gives the player the colour that everyone else sees them in.
+func _dress_player(id: int) -> void:
+	player.avatar.set_fur(HUMAN_COLORS[(id - 1) % HUMAN_COLORS.size()])
+
+
+## Adds or removes bots, depending on how many people are playing.
+func _fill_with_bots() -> void:
+	var wanted := clampi(FEWEST_FIGHTERS - _humans.size(), 0, FRIEND_COLORS.size())
+	while friends.size() > wanted:
+		var extra: FriendlyBot = friends.pop_back()
+		remove_fighter(_ids[extra])
+	while friends.size() < wanted:
+		var i := friends.size()
+		var friend := FriendlyBot.new()
+		friend.level = level
+		friend.player = player
+		friend.brute = brute
+		friend.rivals = _fighters
+		friend.avatar.fur = FRIEND_COLORS[i]
+		friend.position = FRIEND_STARTS[i] + Vector3.UP * 0.75
+		add_child(friend)
+		friends.append(friend)
+		_add_fighter(friend, FIRST_BOT_ID + i)
+		if phase == Phase.LOBBY:
+			friend.enter_lobby(lobby, Lobby.BOT_STARTS[i])
+	_share_fighters()
+
+
+## Lets the player's hands touch everyone.
+func _share_fighters() -> void:
+	player.fists.rivals = _fighters.duplicate()
+	if brute != null:
+		player.fists.rivals.append(brute)
+
+
+func _on_died(victim: Node3D) -> void:
+	var killer: Node3D = victim.health.get_killer()
+	if killer != null and killer != victim and scores.has(killer):
+		scores[killer] += KILL_POINTS
+	if not _is_any_human_alive():
+		_sudden_death_at = minf(_sudden_death_at, round_time + GHOST_WAIT)
+
+
+func _is_any_human_alive() -> bool:
+	return _humans.any(func(human: Node3D) -> bool: return human.alive)
+
+
+func _start_showdown() -> void:
+	for fighter in _fighters:
+		fighter.health.can_heal = false
+	for friend in friends:
+		friend.is_showdown = true
+
+
+## One at a time, so that somebody is always left to win.
+func _zap_someone() -> void:
+	var survivors := _fighters.filter(func(fighter: Node3D) -> bool: return fighter.alive)
+	if survivors.is_empty():
+		return
+	var victim: Node3D = survivors.pick_random()
+	victim.lose_plate()
+
+
+func _check_for_winner() -> void:
+	var winner: Node3D = null
+	var alive_count := 0
+	for fighter in _fighters:
+		if fighter.alive:
+			alive_count += 1
+			winner = fighter
+	if alive_count > 1:
+		return
+	is_over = true
+	_break_time = BREAK_SECONDS
+	_winner = winner
+	if winner != null:
+		scores[winner] += WIN_POINTS
+
+
+func _describe_result() -> String:
+	var text := "Nobody survived"
+	if _winner == player:
+		text = "You win the round!"
+	elif _winner != null:
+		text = "%s wins the round" % _names[_winner]
+	if round_number >= ROUNDS:
+		text += "\nThat's the match! " + _describe_champion()
+	return text
+
+
+func _describe_champion() -> String:
+	var best: int = scores.values().max()
+	var champions := ""
+	for fighter in _fighters:
+		if scores[fighter] == best:
+			champions += (" and " if champions != "" else "") + _names[fighter]
+	return "Top score: " + champions
+
+
+func _next_round() -> void:
+	round_number += 1
+	if round_number > ROUNDS:
+		open_lobby()
+	else:
+		start_round()

@@ -3,35 +3,144 @@ extends Node3D
 
 const SPAWN := Vector3(0, 1.0, 4)
 
+## Turn this off to practise moving without being hunted.
+@export var brute_enabled := true
+## Lets the brute hear the player's real voice through the microphone.
+@export var brute_hears_voice := true
+
 var _xr: XRInterface
 var _use_xr := false
+var _vr_problem := ""
+var _reflection := MonkeyAvatar.new()
+var _match: BotMatch
+var _lobby := Lobby.new()
+var _level: GreyboxLevel
+var _online := OnlineGame.new()
+var _online_panel := OnlinePanel.new()
+var _voice: VoiceMeter
+var _dread := Dread.new()
+var _blood_view := BloodView.new()
+var _loading := LoadingScreen.new()
+var _is_loaded := false
+var _torch_button_down := false
+var _skip_button_down := false
 
+@onready var environment: Environment = $WorldEnvironment.environment
 @onready var player: ArmPlayer = $Player
 @onready var desktop: DesktopInput = $DesktopInput
 @onready var camera: XRCamera3D = $Player/XROrigin3D/XRCamera3D
 @onready var left_controller: XRController3D = $Player/XROrigin3D/LeftController
 @onready var right_controller: XRController3D = $Player/XROrigin3D/RightController
 @onready var wrist_label: Label3D = $Player/LeftHand/WristLabel
+@onready var torch: SpotLight3D = $Player/XROrigin3D/XRCamera3D/Torch
+@onready var message_label: Label3D = $Player/XROrigin3D/XRCamera3D/Message
 @onready var screen_label: Label = $DesktopHud/Label
 
 
 func _ready() -> void:
 	_xr = XRServer.find_interface("OpenXR")
-	_use_xr = _xr != null and _xr.is_initialized()
+	# Godot normally starts OpenXR before this scene loads. If not, try once more.
+	_use_xr = _xr != null and (_xr.is_initialized() or _xr.initialize())
 	if _use_xr:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		get_viewport().use_xr = true
 		_xr.connect("session_begun", _on_session_begun)
 	elif OS.has_feature("android"):
-		push_error("OpenXR didn't start. Check the Quest export setup in the README.")
+		_vr_problem = _describe_vr_problem()
+		push_error(_vr_problem)
 	else:
 		print("No headset found. Using desktop controls.")
 	$DesktopHud.visible = not _use_xr
+	screen_label.text = _vr_problem
+	player.global_position = SPAWN
+	add_child(_loading)
+	_loading.setup(camera)
+	_load_game()
+
+
+## Builds the game one part at a time, so that the loading screen keeps moving.
+## In VR, a frozen picture is unpleasant.
+func _load_game() -> void:
+	_loading.open(LoadingScreen.TITLE, "Unlocking the doors...")
+	await _wait(1.0)
+	_level = GreyboxLevel.new()
+	add_child(_level)
+	add_child(_lobby)
+	_lobby.build(_level)
+	add_child(_online_panel)
+	_online_panel.build(_level)
+	_loading.set_progress(0.3, "Failing the lights...")
+	await _wait(1.0)
+
+	_dread.heartbeat.connect(_on_heartbeat)
+	add_child(_dread)
+	for i in BloodArt.COUNT:
+		BloodArt.prepare_next()
+		await _wait(0.1)
+	_loading.set_progress(0.55, "Waking the machines...")
+	await _wait(1.0)
+
 	player.hand_touched.connect(_on_hand_touched)
-	player.teleport(SPAWN)
+	player.hurt.connect(_on_player_hurt)
+	player.struck.connect(_on_player_struck)
+	player.wounded.connect(_on_player_wounded)
+	camera.add_child(_blood_view)
+	add_child(_reflection)
+	_reflection.set_hand_materials(player.left.material, player.right.material)
+	_start_match(0)
+	_match.process_mode = Node.PROCESS_MODE_DISABLED
+	_loading.set_progress(0.8, "Feeding the brute...")
+	await _wait(1.0)
+
+	if brute_enabled and brute_hears_voice:
+		_voice = VoiceMeter.new()
+		add_child(_voice)
+	_loading.set_progress(1.0, "It knows you're here.")
+	await _wait(1.6)
+	_match.process_mode = Node.PROCESS_MODE_INHERIT
+	add_child(_online)
+	_online.match_needed.connect(_start_match)
+	_online.status_changed.connect(_online_panel.set_status)
+	_online_panel.join_pressed.connect(_online.join)
+	_online_panel.leave_pressed.connect(_online.leave)
+	_is_loaded = true
+	_loading.close()
+
+
+## Swaps the match for one of our own, or for a copy of the host's when
+## `guest_id` is above zero.
+func _start_match(guest_id: int) -> void:
+	if _match != null:
+		_match.shut_down()
+		remove_child(_match)
+		_match.queue_free()
+	if guest_id > 0:
+		var guest_match := GuestMatch.new()
+		guest_match.player_id = guest_id
+		_match = guest_match
+	else:
+		_match = BotMatch.new()
+	_match.level = _level
+	_match.lobby = _lobby
+	_match.player = player
+	_match.player_start = SPAWN
+	_match.brute_enabled = brute_enabled
+	_match.travelling.connect(_on_travelling)
+	_match.arrived.connect(_loading.close)
+	add_child(_match)
+	_online.follow(_match)
+	_reflection.set_fur(player.avatar.fur)
+	if _is_loaded:
+		_loading.close()
+
+
+func _wait(seconds: float) -> void:
+	await get_tree().create_timer(seconds).timeout
 
 
 func _physics_process(delta: float) -> void:
+	if not _is_loaded:
+		return
 	if _use_xr:
 		player.turn(right_controller.get_vector2("primary").x, delta)
 		player.step(
@@ -48,15 +157,87 @@ func _physics_process(delta: float) -> void:
 		camera.transform = desktop.head
 		player.step(delta, desktop.head, desktop.left, desktop.right, desktop.grip, desktop.grip)
 
-	if player.global_position.y < -5.0 or _wants_restart():
-		player.teleport(SPAWN)
+	if _voice != null and player.alive:
+		player.make_noise(_voice.get_loudness() * player.max_noise)
+	if player.global_position.y < -5.0:
+		player.teleport(_match.get_safe_place())
+	_poke_online_panel()
+	_check_buttons()
+	_dread.tick(delta, player.global_position, _get_brute_distance())
+	_update_reflection()
 	_update_labels()
 
 
-func _wants_restart() -> bool:
+func _poke_online_panel() -> void:
+	if _match.phase != BotMatch.Phase.LOBBY:
+		return
+	var hands: Array[Vector3] = [player.left.body.global_position, player.right.body.global_position]
+	if _online_panel.poke(hands):
+		for is_left: bool in [true, false]:
+			_on_hand_touched(is_left, 0.6)
+
+
+## Hides the move from the lobby to the map behind the loading screen.
+func _on_travelling(style: Dictionary) -> void:
+	_loading.open(style["name"], "Entering...")
+	_loading.set_progress(1.0, "Entering...")
+	environment.fog_light_color = style["fog_color"]
+	environment.fog_density = style["fog_density"]
+
+
+## Poses the copy behind the mirror frame, while the player stands near it.
+func _update_reflection() -> void:
+	var head := player.get_head()
+	var gap := head.origin.x - GreyboxLevel.MIRROR_X
+	_reflection.visible = player.alive and gap > 0.0 and gap < 5.0 and absf(head.origin.z - 4.0) < 2.5
+	if not _reflection.visible:
+		return
+	var flip := Vector3(-1, 1, 1)
+	var facing := Basis.looking_at(-head.basis.z * flip, head.basis.y * flip)
+	_reflection.set_plates(player.health.plates)
+	# A reflection's left hand is the player's right hand.
+	_reflection.pose(
+		Transform3D(facing, _mirrored(head.origin)),
+		_mirrored(player.right.body.global_position),
+		_mirrored(player.left.body.global_position)
+	)
+
+
+func _mirrored(point: Vector3) -> Vector3:
+	return Vector3(2.0 * GreyboxLevel.MIRROR_X - point.x, point.y, point.z)
+
+
+## Details to show on a headset, where the log is awkward to reach.
+func _describe_vr_problem() -> String:
+	return "VR didn't start.\nOpenXR: %s\nOpenXR setting: %s\nGodot %s, %s, %s\n\n" % [
+		"missing from this Godot" if _xr == null else "found, but failed to start",
+		"on" if ProjectSettings.get_setting("xr/openxr/enabled", false) else "off",
+		Engine.get_version_info()["string"],
+		RenderingServer.get_current_rendering_method(),
+		OS.get_model_name(),
+	]
+
+
+## B skips the round, and A switches the headlamp.
+func _check_buttons() -> void:
+	var skip := Input.is_physical_key_pressed(KEY_R)
+	var torch_button := Input.is_physical_key_pressed(KEY_F)
 	if _use_xr:
-		return right_controller.is_button_pressed("by_button")
-	return Input.is_physical_key_pressed(KEY_R)
+		skip = right_controller.is_button_pressed("by_button")
+		torch_button = right_controller.is_button_pressed("ax_button")
+	if skip and not _skip_button_down:
+		_match.skip()
+	if torch_button and not _torch_button_down:
+		torch.visible = not torch.visible
+	_skip_button_down = skip
+	_torch_button_down = torch_button
+
+
+func _get_brute_distance() -> float:
+	var brute := _match.brute
+	if brute == null or not brute.is_dangerous() or not player.alive:
+		return INF
+	return player.global_position.distance_to(brute.global_position)
 
 
 ## Run physics once per displayed frame, so hands don't stutter in the headset.
@@ -72,6 +253,28 @@ func _on_hand_touched(is_left: bool, strength: float) -> void:
 		controller.trigger_haptic_pulse("haptic", 0.0, strength, 0.04, 0.0)
 
 
+func _on_player_hurt() -> void:
+	if _use_xr:
+		for controller: XRController3D in [left_controller, right_controller]:
+			controller.trigger_haptic_pulse("haptic", 0.0, 1.0, 0.25, 0.0)
+
+
+func _on_player_wounded(plates: int) -> void:
+	_blood_view.splash(1.0 if player.health.plates <= 0 else 0.35 + 0.25 * plates)
+
+
+func _on_player_struck(is_left: bool) -> void:
+	if _use_xr:
+		var controller := left_controller if is_left else right_controller
+		controller.trigger_haptic_pulse("haptic", 0.0, 1.0, 0.12, 0.0)
+
+
+func _on_heartbeat(strength: float) -> void:
+	if _use_xr:
+		for controller: XRController3D in [left_controller, right_controller]:
+			controller.trigger_haptic_pulse("haptic", 0.0, 0.1 + 0.3 * strength, 0.06, 0.0)
+
+
 func _pulse_failing_grip() -> void:
 	if not player.is_gripping() or player.grip_left > 0.3:
 		return
@@ -83,15 +286,27 @@ func _pulse_failing_grip() -> void:
 
 
 func _update_labels() -> void:
-	var stats := "%.1f m/s\nheight %.1f m\ngrip %d%%" % [
+	var layout := (
+		"Bloxro v%s\n%.1f m/s\nheight %.1f m\ngrip %d%%"
+		+ "\narmour %d\nnoise %d m\nround %d, score %d"
+	)
+	var stats := layout % [
+		ProjectSettings.get_setting("application/config/version", "?"),
 		player.get_travel_speed(),
 		player.global_position.y,
 		roundi(player.grip_left * 100.0),
+		player.health.plates,
+		roundi(player.noise),
+		_match.round_number,
+		_match.scores.get(player, 0),
 	]
 	wrist_label.text = stats
+	wrist_label.visible = player.alive
+	message_label.text = _match.get_message()
 	screen_label.text = (
-		stats
+		_vr_problem
+		+ stats
 		+ "\n\nMouse: look   W: run   Space: push down with both hands"
 		+ "\nLeft / right mouse: reach that hand forward"
-		+ "\nShift: grip   R: restart   Esc: free the mouse"
+		+ "\nShift: grip   R: next round   F: torch   Esc: free the mouse"
 	)

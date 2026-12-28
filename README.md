@@ -1,8 +1,8 @@
 # Bloxro
 
 A VR game where legless players chase each other around a map, using their arms
-to run, climb and fight. This is the movement prototype, made in Godot 4.4+.
-There is no multiplayer or combat yet.
+to run, climb and fight. This is a prototype, made in Godot 4.4+.
+You fight other players, or bots, while a brute hunts you all.
 
 ## Try it
 
@@ -17,8 +17,12 @@ There is no multiplayer or combat yet.
 | Reach | Move your hand | Left / right mouse button |
 | Climb | Hold grip on an orange wall, pull down | Hold Shift, reach, let go of the mouse |
 | Fling | Let go of the grip while pulling | Let go of Shift while pulling |
+| Punch | Swing with grip held | - |
+| Shove | Swing with an open hand | - |
+| Grab someone | Touch them, then squeeze grip | - |
+| Headlamp | A button | F |
 | Turn | Right thumbstick | Mouse |
-| Restart | B button | R |
+| End the vote, restart, or next round when dead | B button | R |
 
 The hands glow green to red as the grip meter runs out. Blue walls are slick and
 can't be grabbed.
@@ -54,12 +58,73 @@ XR Mode as OpenXR and the Meta plugin as enabled.
 More detail: [Deploying to Android](https://docs.godotengine.org/en/stable/tutorials/xr/deploying_to_android.html)
 and [Exporting for Android](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_android.html).
 
+## Lobby
+
+The game opens on a loading screen, then everyone meets in the lobby. Poke a board
+to vote for a map before the 20 seconds run out; B ends the vote early. The bots
+vote too. For now the three maps share one layout and differ only in lighting and
+fog. They are listed in `scripts/map_styles.gd`. After five rounds, everyone goes
+back to the lobby.
+
+## Playing online
+
+Use the panel on the left wall of the lobby. **Quick play** joins anyone who is
+looking for a game. To play with friends, all enter the same four numbers and press
+**Join**. Up to 8 can play, and bots fill in when there are fewer than 4 of you.
+Everyone needs the same version of the game.
+
+The first player in a room is its host, and their headset runs the match. If they
+leave, the room closes. Anyone who joins during a round watches until the next one.
+There is no voice chat yet.
+
+Online play needs a relay, which has to be set up once. See `server/README.md`.
+
+## Rounds
+
+A match is five rounds. The last one alive wins 3 points, and each kill is worth 1.
+
+- Everyone has three armour plates. A punch breaks one, or two if it hits the head
+  or you are diving. Plates grow back after 8 seconds without damage.
+- Falling more than about 6 m breaks a plate, and 11 m breaks two. Being thrown into
+  the floor or a wall also breaks one.
+- A shove doesn't hurt, but it knocks people back. If the brute then gets them,
+  the kill is yours.
+- A grab lasts 1.5 seconds at most, then takes 4 seconds to recharge.
+- Two quick punches to the brute's face stun it. Nothing kills it.
+- The bots are friendly until you hit them. After 2 minutes comes the showdown:
+  healing stops and they fight everyone. After 3.5 minutes, survivors lose plates
+  at random until one is left.
+- Dead players become ghosts who can move around and watch.
+
+## The brute
+
+It sleeps for 20 seconds, then prowls the map listening for you and the friendly
+bots. Loud slaps, running and talking draw it in. It sees poorly, so moving gently,
+staying quiet and keeping out from in front of it all work. If it loses you, it
+searches nearby and then goes back to prowling.
+
+It is faster than you, but it roars first, tires after 6 seconds, climbs slowly and
+can't fit through tunnels, crawl holes or the wall-jump corridor. If it grabs you,
+shake your hands to break free.
+
+The game asks to use the microphone so that the brute can hear you. It only checks
+how loud you are, and never records or sends anything. On the root of
+`scenes/main.tscn` you can turn off `Brute Hears Voice` or `Brute Enabled`. The
+brute's senses and timings are at the top of `scripts/brute_bot.gd`.
+
 ## Tuning
 
-Select the root of `scenes/player.tscn` to change speeds, reach and grip time in
+Select the root of `scenes/player.tscn` to change speeds, `Arm Scale` and grip time in
 the Inspector. The movement code is in `scripts/arm_player.gd`.
+
+## Versions
+
+Each version sent out for testing gets the next number, shown in Godot's project
+list and in the game. Set it with `tools/set_version.sh <number>`.
 
 ## Tests
 
     godot --headless --path . --import
     godot --headless --path . res://tests/test_movement.tscn
+    godot --headless --path . res://tests/test_bots.tscn
+    godot --headless --path . res://tests/test_fighting.tscn
