@@ -66,6 +66,14 @@ func remember_attacker(attacker: Node3D) -> void:
 		_grudge_time = GRUDGE_SECONDS
 
 
+## Drops someone who has left the game.
+func forget(rival: Node3D) -> void:
+	if _enemy == rival:
+		_enemy = null
+		_windup = 0.0
+		_punch_time = 0.0
+
+
 func hit(plates: int, push: Vector3, attacker: Node3D) -> void:
 	super(plates, push, attacker)
 	if alive and attacker != brute and _escape_time <= 0.0 and randf() < RUN_CHANCE:

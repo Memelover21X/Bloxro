@@ -57,12 +57,18 @@ func clear_votes() -> void:
 
 ## Votes if `hand` is touching a board. Returns true if that changed the vote.
 func poke(voter: Node3D, hand: Vector3) -> bool:
+	var board := find_board(hand)
+	return board >= 0 and vote(voter, board)
+
+
+## The board that `hand` is touching, or -1.
+func find_board(hand: Vector3) -> int:
 	for i in MapStyles.ALL.size():
 		var gap := hand - _get_board_front(i)
 		var is_over := absf(gap.x) < BOARD_SIZE.x * 0.5 and absf(gap.y) < BOARD_SIZE.y * 0.5
 		if is_over and absf(gap.z) < POKE_DISTANCE:
-			return vote(voter, i)
-	return false
+			return i
+	return -1
 
 
 func vote(voter: Node3D, index: int) -> bool:
@@ -71,6 +77,22 @@ func vote(voter: Node3D, index: int) -> bool:
 	_votes[voter] = index
 	_refresh()
 	return true
+
+
+func get_votes() -> Dictionary:
+	return _votes
+
+
+func set_votes(votes: Dictionary) -> void:
+	if votes != _votes:
+		_votes = votes
+		_refresh()
+
+
+## Takes back the vote of someone who has left.
+func forget(voter: Node3D) -> void:
+	if _votes.erase(voter):
+		_refresh()
 
 
 func has_everyone_voted() -> bool:

@@ -12,7 +12,11 @@ var _xr: XRInterface
 var _use_xr := false
 var _vr_problem := ""
 var _reflection := MonkeyAvatar.new()
-var _match := BotMatch.new()
+var _match: BotMatch
+var _lobby := Lobby.new()
+var _level: GreyboxLevel
+var _online := OnlineGame.new()
+var _online_panel := OnlinePanel.new()
 var _voice: VoiceMeter
 var _dread := Dread.new()
 var _blood_view := BloodView.new()
@@ -59,8 +63,12 @@ func _ready() -> void:
 func _load_game() -> void:
 	_loading.open(LoadingScreen.TITLE, "Unlocking the doors...")
 	await _wait(1.0)
-	var level := GreyboxLevel.new()
-	add_child(level)
+	_level = GreyboxLevel.new()
+	add_child(_level)
+	add_child(_lobby)
+	_lobby.build(_level)
+	add_child(_online_panel)
+	_online_panel.build(_level)
 	_loading.set_progress(0.3, "Failing the lights...")
 	await _wait(1.0)
 
@@ -79,13 +87,7 @@ func _load_game() -> void:
 	camera.add_child(_blood_view)
 	add_child(_reflection)
 	_reflection.set_hand_materials(player.left.material, player.right.material)
-	_match.level = level
-	_match.player = player
-	_match.player_start = SPAWN
-	_match.brute_enabled = brute_enabled
-	_match.travelling.connect(_on_travelling)
-	_match.arrived.connect(_loading.close)
-	add_child(_match)
+	_start_match(0)
 	_match.process_mode = Node.PROCESS_MODE_DISABLED
 	_loading.set_progress(0.8, "Feeding the brute...")
 	await _wait(1.0)
@@ -96,8 +98,40 @@ func _load_game() -> void:
 	_loading.set_progress(1.0, "It knows you're here.")
 	await _wait(1.6)
 	_match.process_mode = Node.PROCESS_MODE_INHERIT
+	add_child(_online)
+	_online.match_needed.connect(_start_match)
+	_online.status_changed.connect(_online_panel.set_status)
+	_online_panel.join_pressed.connect(_online.join)
+	_online_panel.leave_pressed.connect(_online.leave)
 	_is_loaded = true
 	_loading.close()
+
+
+## Swaps the match for one of our own, or for a copy of the host's when
+## `guest_id` is above zero.
+func _start_match(guest_id: int) -> void:
+	if _match != null:
+		_match.shut_down()
+		remove_child(_match)
+		_match.queue_free()
+	if guest_id > 0:
+		var guest_match := GuestMatch.new()
+		guest_match.player_id = guest_id
+		_match = guest_match
+	else:
+		_match = BotMatch.new()
+	_match.level = _level
+	_match.lobby = _lobby
+	_match.player = player
+	_match.player_start = SPAWN
+	_match.brute_enabled = brute_enabled
+	_match.travelling.connect(_on_travelling)
+	_match.arrived.connect(_loading.close)
+	add_child(_match)
+	_online.follow(_match)
+	_reflection.set_fur(player.avatar.fur)
+	if _is_loaded:
+		_loading.close()
 
 
 func _wait(seconds: float) -> void:
@@ -127,10 +161,20 @@ func _physics_process(delta: float) -> void:
 		player.make_noise(_voice.get_loudness() * player.max_noise)
 	if player.global_position.y < -5.0:
 		player.teleport(_match.get_safe_place())
+	_poke_online_panel()
 	_check_buttons()
 	_dread.tick(delta, player.global_position, _get_brute_distance())
 	_update_reflection()
 	_update_labels()
+
+
+func _poke_online_panel() -> void:
+	if _match.phase != BotMatch.Phase.LOBBY:
+		return
+	var hands: Array[Vector3] = [player.left.body.global_position, player.right.body.global_position]
+	if _online_panel.poke(hands):
+		for is_left: bool in [true, false]:
+			_on_hand_touched(is_left, 0.6)
 
 
 ## Hides the move from the lobby to the map behind the loading screen.

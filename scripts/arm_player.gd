@@ -12,6 +12,8 @@ signal struck(is_left: bool)
 signal hurt
 ## Armour was broken, and this many plates were lost.
 signal wounded(plates: int)
+## For guests: a bad landing, for the host to judge.
+signal fell(plates: int)
 signal died
 
 const CLIMBABLE_MASK := 4
@@ -90,6 +92,8 @@ var right := Hand.new()
 var avatar := MonkeyAvatar.new()
 var health := Health.new()
 var alive := true
+## True when another headset is the host, and decides who gets hurt.
+var is_guest := false
 ## True while the brute is holding the player at `hold_point`.
 var held := false
 var holder: Node3D = null
@@ -314,6 +318,14 @@ func tear_apart() -> void:
 	died.emit()
 
 
+## Joins as a spectator, without dying first.
+func become_ghost(head_position: Vector3) -> void:
+	alive = false
+	held = false
+	avatar.visible = false
+	teleport(head_position)
+
+
 func revive(head_position: Vector3) -> void:
 	alive = true
 	held = false
@@ -360,12 +372,19 @@ func lose_plate() -> void:
 
 ## Breaks plates and sprays blood along `direction`.
 func _wound(plates: int, direction: Vector3) -> void:
+	if is_guest:
+		fell.emit(plates)
+		return
 	health.lose(plates)
-	wounded.emit(plates)
+	show_wound(plates, direction)
 	if health.plates <= 0:
 		tear_apart()
-	else:
-		Debris.spray(get_parent(), global_position + Vector3.DOWN * 0.4, direction, 10)
+
+
+## Shows blood without changing anything.
+func show_wound(plates: int, direction: Vector3) -> void:
+	wounded.emit(plates)
+	Debris.spray(get_parent(), global_position + Vector3.DOWN * 0.4, direction, 10)
 
 
 ## Remembers how fast the player was moving into a surface.

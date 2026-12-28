@@ -70,23 +70,33 @@ func _init() -> void:
 	size = 2.0
 	climb_speed = 2.0
 	reach_up = 2.4
-	avatar.is_brute = true
-	avatar.fur = Color(0.07, 0.065, 0.08)
-	avatar.face = Color(0.16, 0.13, 0.14)
+	dress(avatar)
 
 
 func _ready() -> void:
 	super()
-	_growl.stream = Sounds.growl()
-	_growl.unit_size = 12.0
-	add_child(_growl)
-	_thud.stream = Sounds.thud()
-	_thud.unit_size = 8.0
-	add_child(_thud)
-	_eye_glow.light_color = MonkeyAvatar.RED_EYES
-	_eye_glow.omni_range = 4.0
-	_eye_glow.light_energy = 1.2
-	add_child(_eye_glow)
+	add_effects(self, _growl, _thud, _eye_glow)
+
+
+static func dress(brute_avatar: MonkeyAvatar) -> void:
+	brute_avatar.is_brute = true
+	brute_avatar.fur = Color(0.07, 0.065, 0.08)
+	brute_avatar.face = Color(0.16, 0.13, 0.14)
+
+
+static func add_effects(
+	body: Node3D, growl: AudioStreamPlayer3D, thud: AudioStreamPlayer3D, glow: OmniLight3D
+) -> void:
+	growl.stream = Sounds.growl()
+	growl.unit_size = 12.0
+	body.add_child(growl)
+	thud.stream = Sounds.thud()
+	thud.unit_size = 8.0
+	body.add_child(thud)
+	glow.light_color = MonkeyAvatar.RED_EYES
+	glow.omni_range = 4.0
+	glow.light_energy = 1.2
+	body.add_child(glow)
 
 
 ## Starts again from its lair, at the beginning of a round.
@@ -97,6 +107,13 @@ func go_to_sleep(at: Vector3) -> void:
 	_ignored.clear()
 	_pain = 0.0
 	_enter(State.ASLEEP)
+
+
+## Drops someone who has left the game.
+func forget(someone: Node3D) -> void:
+	_ignored.erase(someone)
+	if target == someone:
+		target = null
 
 
 ## Punches can't wound it, but enough of them stun it. Head punches count double.

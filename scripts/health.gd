@@ -55,6 +55,12 @@ func blame(attacker: Node3D) -> void:
 	_blame_time = BLAME_SECONDS
 
 
+## Drops someone who has left the game.
+func forget(attacker: Node3D) -> void:
+	if _attacker == attacker:
+		_attacker = null
+
+
 ## Whoever should get the credit for a death right now, or null.
 func get_killer() -> Node3D:
 	return _attacker if _blame_time > 0.0 else null

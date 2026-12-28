@@ -30,6 +30,10 @@ var fur := Color(0.16, 0.42, 0.45)
 var face := Color(0.93, 0.8, 0.62)
 var size := 1.0
 var is_brute := false
+## Where pose() last put everything.
+var head_pose := Transform3D.IDENTITY
+var left_hand := Vector3.ZERO
+var right_hand := Vector3.ZERO
 
 var _head := Node3D.new()
 var _torso := Node3D.new()
@@ -57,7 +61,10 @@ func _ready() -> void:
 
 
 ## Everything is in world space. The head faces along its -Z axis.
-func pose(head: Transform3D, left_hand: Vector3, right_hand: Vector3) -> void:
+func pose(head: Transform3D, new_left_hand: Vector3, new_right_hand: Vector3) -> void:
+	head_pose = head
+	left_hand = new_left_hand
+	right_hand = new_right_hand
 	_head.global_transform = Transform3D(head.basis.scaled(Vector3.ONE * size), head.origin)
 	# The torso turns with the head, but stays upright.
 	var across := Vector3(head.basis.x.x, 0.0, head.basis.x.z)
@@ -66,6 +73,18 @@ func pose(head: Transform3D, left_hand: Vector3, right_hand: Vector3) -> void:
 	_torso.global_transform = Transform3D(facing.scaled(Vector3.ONE * size), head.origin)
 	_pose_arm(_left, left_hand, head.origin, facing)
 	_pose_arm(_right, right_hand, head.origin, facing)
+
+
+## Changes the fur after the avatar has been built.
+func set_fur(color: Color) -> void:
+	if color == fur:
+		return
+	if _materials.has(fur):
+		var material: StandardMaterial3D = _materials[fur]
+		_materials.erase(fur)
+		material.albedo_color = color
+		_materials[color] = material
+	fur = color
 
 
 func set_plates(count: int) -> void:

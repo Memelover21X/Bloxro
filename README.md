@@ -2,7 +2,7 @@
 
 A VR game where legless players chase each other around a map, using their arms
 to run, climb and fight. This is a prototype, made in Godot 4.4+.
-There is no multiplayer yet: you play against bots while a brute hunts you all.
+You fight other players, or bots, while a brute hunts you all.
 
 ## Try it
 
@@ -65,6 +65,19 @@ to vote for a map before the 20 seconds run out; B ends the vote early. The bots
 vote too. For now the three maps share one layout and differ only in lighting and
 fog. They are listed in `scripts/map_styles.gd`. After five rounds, everyone goes
 back to the lobby.
+
+## Playing online
+
+Use the panel on the left wall of the lobby. **Quick play** joins anyone who is
+looking for a game. To play with friends, all enter the same four numbers and press
+**Join**. Up to 8 can play, and bots fill in when there are fewer than 4 of you.
+Everyone needs the same version of the game.
+
+The first player in a room is its host, and their headset runs the match. If they
+leave, the room closes. Anyone who joins during a round watches until the next one.
+There is no voice chat yet.
+
+Online play needs a relay, which has to be set up once. See `server/README.md`.
 
 ## Rounds
 
