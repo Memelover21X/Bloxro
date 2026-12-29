@@ -1,6 +1,6 @@
 class_name BotMatch
 extends Node3D
-## Runs the game: everyone votes for a map in the lobby, then plays five rounds
+## Runs the game: everyone votes for a map in the lobby, then plays two short rounds
 ## on it with the brute hunting them. The last one alive wins each round.
 
 ## Everyone is about to be moved to the map with this style.
@@ -17,17 +17,17 @@ const VOTE_SECONDS := 20.0
 const VOTE_CLOSING_SECONDS := 4.0
 const RESULT_SECONDS := 3.0
 const TRAVEL_SECONDS := 4.0
-const ROUNDS := 5
+const ROUNDS := 2
+const ROUND_SECONDS := 60.0
 const KILL_POINTS := 1
 const WIN_POINTS := 3
 ## When healing stops and the bots turn on everyone.
-const SHOWDOWN_TIME := 120.0
+const SHOWDOWN_TIME := 25.0
 ## When a random survivor starts losing a plate every few seconds.
-const SUDDEN_DEATH_TIME := 210.0
-const SUDDEN_DEATH_STEP := 3.0
-## A dead player never has to wait much longer than this.
-const GHOST_WAIT := 40.0
-const BREAK_SECONDS := 9.0
+const SUDDEN_DEATH_TIME := 45.0
+## Sudden death comes this soon after the last player dies, so nobody waits long.
+const GHOST_WAIT := 6.0
+const BREAK_SECONDS := 6.0
 const BRUTE_START := Vector3(-23, 0, -23)
 ## With fewer players than this, bots make up the numbers.
 const FEWEST_FIGHTERS := 4
@@ -97,6 +97,8 @@ var _fighters: Array = []
 var _humans: Array = []
 var _sudden_death_at := SUDDEN_DEATH_TIME
 var _break_time := 0.0
+## How long until sudden death takes the next plate.
+var _zap_time := 0.0
 var _vote_time := 0.0
 var _hub_time := 0.0
 var _travel_time := 0.0
@@ -191,14 +193,14 @@ func tick(delta: float) -> void:
 		_check_hunt()
 		return
 	var was_showdown := round_time >= SHOWDOWN_TIME
-	var before := round_time
 	round_time += delta
 	if round_time >= SHOWDOWN_TIME and not was_showdown:
 		_start_showdown()
 	if round_time >= _sudden_death_at:
-		var step := floori((round_time - _sudden_death_at) / SUDDEN_DEATH_STEP)
-		if step > floori((before - _sudden_death_at) / SUDDEN_DEATH_STEP):
+		_zap_time -= delta
+		if _zap_time <= 0.0:
 			_zap_someone()
+			_zap_time = _get_zap_gap()
 	_check_for_winner()
 
 
@@ -255,6 +257,7 @@ func start_round() -> void:
 	is_over = false
 	round_time = 0.0
 	_sudden_death_at = SUDDEN_DEATH_TIME
+	_zap_time = 0.0
 	scrap.reset()
 	if mode == Mode.HUNT:
 		hunt.begin(round_number)
@@ -510,7 +513,7 @@ func _run_vote(delta: float) -> void:
 		style_index = lobby.pick_winner()
 		if mode == Mode.HUNT:
 			hunt.plan(_humans)
-			round_count = hunt.get_round_count()
+			round_count = Hunt.ROUNDS
 		lobby.highlight(style_index, mode)
 		level.set_style(MapStyles.ALL[style_index])
 
@@ -625,6 +628,16 @@ func _start_showdown() -> void:
 		fighter.health.can_heal = false
 	for friend in friends:
 		friend.is_showdown = true
+
+
+## Spreads out the plates that are left, so that the round ends on time.
+func _get_zap_gap() -> float:
+	var plates := 0
+	for fighter in _fighters:
+		if fighter.alive:
+			plates += fighter.health.plates
+	var time_left := maxf(ROUND_SECONDS - round_time, 0.0)
+	return clampf(time_left / maxi(plates, 1), 0.2, 3.0)
 
 
 ## One at a time, so that somebody is always left to win.

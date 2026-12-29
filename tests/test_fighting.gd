@@ -174,11 +174,13 @@ func _test_match_returns_to_lobby() -> void:
 
 func _test_showdown_ends() -> void:
 	_match.start_round()
-	for i in roundi((BotMatch.SUDDEN_DEATH_TIME + 40.0) / DT):
+	for i in roundi((BotMatch.ROUND_SECONDS + 5.0) / DT):
 		_match.tick(DT)
 		if _match.is_over:
 			break
 	_check("a round always ends", _match.is_over)
+	_check("after about a minute", absf(_match.round_time - BotMatch.ROUND_SECONDS) < 3.0)
+	_check("with a winner", _match._winner != null)
 
 
 ## Stands the player in the open, facing someone `gap` metres away.

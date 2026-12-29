@@ -85,7 +85,7 @@ func _test_lobby_and_back() -> void:
 	_check("for the chosen game", _match.mode == BotMatch.Mode.HUNT)
 	_match.skip()
 	_match.tick(DT)
-	_check("without needing a vote", _match.mode == BotMatch.Mode.HUNT and _match.round_count == 4)
+	_check("without needing a vote", _match.mode == BotMatch.Mode.HUNT and _match.round_count == 2)
 	_match.start_round()
 	_check("and the hunt begins", _player.is_brute)
 	_match.open_hub()

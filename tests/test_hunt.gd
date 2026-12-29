@@ -36,6 +36,7 @@ func _ready() -> void:
 	_test_catching_everyone()
 	_test_running_out_of_time()
 	_test_taking_turns()
+	_test_fair_turns()
 	_test_back_to_normal()
 	print("%d check(s) failed" % _failures if _failures else "All hunt checks passed")
 	get_tree().quit(1 if _failures else 0)
@@ -48,7 +49,7 @@ func _test_vote() -> void:
 	_match.skip()
 	_match.tick(DT)
 	_check("the mode board picks the hunt", _match.mode == BotMatch.Mode.HUNT)
-	_check("alone, there are four rounds", _match.round_count == 4)
+	_check("there are two turns", _match.round_count == 2)
 	_match.start_round()
 	_check("the player goes first", _match.hunt.hunter == _player and _player.is_brute)
 	_check("instead of the computer's brute", not _match.brute.alive)
@@ -137,6 +138,19 @@ func _test_taking_turns() -> void:
 	_check("and the player hunts nobody", _match.hunt.hunter == null)
 	_rest(1.0)
 	_check("and is small again", absf(_player.global_position.y - 0.75) < 0.05)
+
+
+func _test_fair_turns() -> void:
+	var hunt := Hunt.new()
+	var people: Array = [_player, _match.friends[0], _match.friends[1], _match.friends[2]]
+	var hunters := []
+	for i in 2:
+		hunt.plan(people)
+		for turn in Hunt.ROUNDS:
+			hunt.begin(turn + 1)
+			hunters.append(hunt.hunter)
+	var everyone := people.all(func(person: Node3D) -> bool: return hunters.has(person))
+	_check("four players all get a turn within two matches", everyone)
 
 
 func _test_back_to_normal() -> void:

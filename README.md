@@ -78,10 +78,10 @@ goes back to the lobby. **Back to base** leaves it.
 The statue you pick chooses the mode. The outer two boards in the lobby can change it,
 if more people vote for the other one. The bots don't vote on this.
 
-- **Last one alive** is the usual five rounds, described below.
-- **Be the brute** gives each player a turn as the brute, hunting everyone else for
-  2 minutes. The others get 10 seconds to hide first. With one or two players, everyone
-  gets two turns. A player alone takes turns with the computer's brute.
+- **Last one alive** is the usual two rounds, described below.
+- **Be the brute** gives players turns as the brute, hunting everyone else for
+  1 minute. The others get 8 seconds to hide first. A match has two turns, and goes to
+  whoever has had fewest. A player alone takes turns with the computer's brute.
 
 The brute is twice the size, 20% faster and has longer arms, but it can't fit through
 small gaps. It can punch, and grab with either hand. To tear someone apart, grab them
@@ -104,7 +104,7 @@ Online play needs a relay, which has to be set up once. See `server/README.md`.
 
 ## Rounds
 
-A match is five rounds. The last one alive wins 3 points, and each kill is worth 1.
+A match is two rounds of 1 minute each. The last one alive wins 3 points, and each kill is worth 1.
 
 - Everyone has three armour plates. A punch breaks one, or two if it hits the head
   or you are diving. Plates grow back after 8 seconds without damage.
@@ -114,9 +114,9 @@ A match is five rounds. The last one alive wins 3 points, and each kill is worth
   the kill is yours.
 - A grab lasts 1.5 seconds at most, then takes 4 seconds to recharge.
 - Two quick punches to the brute's face stun it. Nothing kills it.
-- The bots are friendly until you hit them. After 2 minutes comes the showdown:
-  healing stops and they fight everyone. After 3.5 minutes, survivors lose plates
-  at random until one is left.
+- The bots are friendly until you hit them. After 25 seconds comes the
+  showdown: healing stops and they fight everyone. After 45 seconds, survivors lose
+  plates at random until one is left.
 - Dead players become ghosts who can move around and watch.
 
 ## Throwing things
@@ -134,7 +134,7 @@ you move fast. Choices are saved. They are listed in `scripts/game_settings.gd`.
 
 ## The brute
 
-It sleeps for 20 seconds, then prowls the map listening for you and the friendly
+It sleeps for 8 seconds, then prowls the map listening for you and the friendly
 bots. Loud slaps, running and talking draw it in. It sees poorly, so moving gently,
 staying quiet and keeping out from in front of it all work. If it loses you, it
 searches nearby and then goes back to prowling.
