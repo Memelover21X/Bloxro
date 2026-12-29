@@ -13,11 +13,13 @@ signal passed_on(kind: String, push: Vector3, amount: int, by: Node3D)
 ## How quickly the body catches up with the latest news.
 const SMOOTHING := 16.0
 const SNAP_DISTANCE := 4.0
+const LONGEST_ARM := 2.1
 ## How long a guest trusts its own grab before hearing back from the host.
 const TRUST_SECONDS := 0.6
 
 var is_on_host := false
 var size := 1.0
+var is_brute := false
 var health := Health.new()
 var avatar := MonkeyAvatar.new()
 var alive := true
@@ -36,6 +38,9 @@ var _shown_left := Vector3(-0.3, -0.6, 0.0)
 var _shown_right := Vector3(0.3, -0.6, 0.0)
 var _shown_basis := Basis.IDENTITY
 var _trust_time := 0.0
+var _usual_fur := Color.WHITE
+var _footstep_time := 0.0
+var _footstep: AudioStreamPlayer3D = null
 
 
 func _ready() -> void:
@@ -62,6 +67,7 @@ func tick(delta: float) -> void:
 	else:
 		global_position = before.lerp(_head.origin, catch_up)
 		velocity = (global_position - before) / delta
+	_stomp(delta)
 	_shown_basis = _shown_basis.slerp(_head.basis, catch_up)
 	_shown_left = _shown_left.lerp(_left, catch_up)
 	_shown_right = _shown_right.lerp(_right, catch_up)
@@ -72,13 +78,51 @@ func tick(delta: float) -> void:
 	)
 
 
+## Turns them into the brute, or back again.
+func set_brute(on: bool) -> void:
+	if on == is_brute:
+		return
+	is_brute = on
+	size = ArmPlayer.BRUTE_SIZE if on else 1.0
+	if on:
+		_usual_fur = avatar.fur
+	avatar.queue_free()
+	avatar = MonkeyAvatar.new()
+	avatar.size = size
+	if on:
+		BruteBot.dress(avatar)
+	else:
+		avatar.fur = _usual_fur
+	add_child(avatar)
+	avatar.visible = false
+	if on and _footstep == null:
+		_footstep = AudioStreamPlayer3D.new()
+		_footstep.stream = Sounds.thud()
+		_footstep.unit_size = 8.0
+		add_child(_footstep)
+	if is_on_host:
+		passed_on.emit("brute", Vector3.ZERO, 1 if on else 0, null)
+
+
+func is_dangerous() -> bool:
+	return is_brute and alive
+
+
+func _stomp(delta: float) -> void:
+	_footstep_time -= delta
+	var speed := Vector2(velocity.x, velocity.z).length()
+	if is_brute and alive and speed > 1.5 and _footstep_time <= 0.0:
+		_footstep.play()
+		_footstep_time = 0.35
+
+
 ## Takes a pose from the network.
 func set_pose(data: Variant) -> void:
 	if not NetPack.is_pose(data):
 		return
 	_head = NetPack.read_head(data)
-	_left = NetPack.read_hand(data, 7, 1.8 * size)
-	_right = NetPack.read_hand(data, 10, 1.8 * size)
+	_left = NetPack.read_hand(data, 7, LONGEST_ARM * size)
+	_right = NetPack.read_hand(data, 10, LONGEST_ARM * size)
 	if not _has_pose:
 		_has_pose = true
 		global_position = _head.origin
@@ -103,19 +147,30 @@ func hit(plates: int, push: Vector3, attacker: Node3D) -> void:
 	if not _can_be_touched():
 		return
 	passed_on.emit("hit", push, plates, attacker)
-	if is_on_host:
+	if is_on_host and not is_brute:
 		health.blame(attacker)
 		held = false
 		_lose(plates, push)
 
 
 func shove(push: Vector3, attacker: Node3D) -> void:
-	if not _can_be_touched():
+	if is_brute or not _can_be_touched():
 		return
 	passed_on.emit("shove", push, 0, attacker)
 	if is_on_host:
 		health.blame(attacker)
 		held = false
+
+
+## Torn in two by the brute.
+func rip(attacker: Node3D) -> void:
+	if is_on_host:
+		if _can_be_touched():
+			health.blame(attacker)
+			tear_apart()
+	else:
+		held = false
+		passed_on.emit("rip", Vector3.ZERO, 0, attacker)
 
 
 func throw(push: Vector3, attacker: Node3D) -> void:
@@ -150,7 +205,7 @@ func lose_plate() -> void:
 
 ## The owner landed badly.
 func take_fall(plates: int) -> void:
-	if not alive:
+	if not alive or is_brute:
 		return
 	passed_on.emit("wound", Vector3.UP, plates, null)
 	_lose(plates, Vector3.UP)

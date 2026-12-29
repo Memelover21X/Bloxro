@@ -40,6 +40,15 @@ func set_mood(new_state: int, wake: float, new_target: Node3D) -> void:
 	target = new_target
 
 
+## Shown only while the computer is the brute.
+func set_benched(is_benched: bool) -> void:
+	alive = not is_benched
+	visible = alive
+	if is_benched:
+		state = BruteBot.State.ASLEEP
+		target = null
+
+
 func forget(someone: Node3D) -> void:
 	if target == someone:
 		target = null

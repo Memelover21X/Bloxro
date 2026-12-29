@@ -1,7 +1,7 @@
 class_name Lobby
 extends Node3D
 ## The waiting room, outside the main map, where everyone votes for a map by
-## poking one of the boards.
+## poking one of the boards, and for a way to play on the boards beside them.
 
 const MIDDLE := Vector3(0, 0, 60)
 const HALF_WIDTH := 7.0
@@ -10,7 +10,14 @@ const HEIGHT := 5.0
 const PLAYER_START := Vector3(0, 1.0, 62.5)
 const BOT_STARTS: Array[Vector3] = [Vector3(-4, 0, 61), Vector3(4, 0, 62), Vector3(-2, 0, 64)]
 const BOARD_SIZE := Vector3(1.7, 1.5, 0.25)
-const BOARD_GAP := 2.3
+## Where each board is along the wall. The maps come first, then the modes.
+const BOARD_PLACES: Array[float] = [-2.3, 0.0, 2.3, -4.9, 4.9]
+const FIRST_MODE := 3
+const MODES: Array[Dictionary] = [
+	{"name": "LAST ONE ALIVE", "about": "Fight until one is left"},
+	{"name": "BE THE BRUTE", "about": "Take turns to hunt"},
+]
+const MODE_COLOR := Color(0.55, 0.3, 0.75)
 const BOARD_HEIGHT := 0.95
 ## How close a hand has to be to a board to count as poking it.
 const POKE_DISTANCE := 0.12
@@ -20,6 +27,8 @@ var names := {}
 
 ## Which board each voter has chosen.
 var _votes := {}
+## Which mode each player has chosen. The bots leave that to the players.
+var _mode_votes := {}
 var _labels: Array[Label3D] = []
 var _materials: Array[StandardMaterial3D] = []
 
@@ -39,7 +48,7 @@ func build(level: GreyboxLevel) -> void:
 	level.add_box(
 		MIDDLE + Vector3(5.5, 0, 4.5), Vector3(3, 3, 3), GreyboxLevel.Surface.CLIMBABLE
 	)
-	for i in MapStyles.ALL.size():
+	for i in BOARD_PLACES.size():
 		_build_board(level, i)
 	for side: float in [-1.0, 1.0]:
 		var lamp := FailingLamp.new()
@@ -48,10 +57,15 @@ func build(level: GreyboxLevel) -> void:
 	var title := _make_label("VOTE FOR A MAP", 0.006)
 	title.position = _get_board_front(1) + Vector3(0, 1.35, 0.02)
 	title.modulate = Color(0.85, 0.12, 0.08)
+	for i in MODES.size():
+		var heading := _make_label("CHANGE GAME", 0.004)
+		heading.position = _get_board_front(FIRST_MODE + i) + Vector3(0, 1.0, 0.02)
+		heading.modulate = MODE_COLOR
 
 
 func clear_votes() -> void:
 	_votes.clear()
+	_mode_votes.clear()
 	_refresh()
 
 
@@ -63,7 +77,7 @@ func poke(voter: Node3D, hand: Vector3) -> bool:
 
 ## The board that `hand` is touching, or -1.
 func find_board(hand: Vector3) -> int:
-	for i in MapStyles.ALL.size():
+	for i in BOARD_PLACES.size():
 		var gap := hand - _get_board_front(i)
 		var is_over := absf(gap.x) < BOARD_SIZE.x * 0.5 and absf(gap.y) < BOARD_SIZE.y * 0.5
 		if is_over and absf(gap.z) < POKE_DISTANCE:
@@ -72,9 +86,10 @@ func find_board(hand: Vector3) -> int:
 
 
 func vote(voter: Node3D, index: int) -> bool:
-	if _votes.get(voter, -1) == index:
+	var votes := _mode_votes if index >= FIRST_MODE else _votes
+	if votes.get(voter, -1) == index:
 		return false
-	_votes[voter] = index
+	votes[voter] = index
 	_refresh()
 	return true
 
@@ -83,16 +98,22 @@ func get_votes() -> Dictionary:
 	return _votes
 
 
-func set_votes(votes: Dictionary) -> void:
-	if votes != _votes:
+func get_mode_votes() -> Dictionary:
+	return _mode_votes
+
+
+func set_votes(votes: Dictionary, mode_votes: Dictionary) -> void:
+	if votes != _votes or mode_votes != _mode_votes:
 		_votes = votes
+		_mode_votes = mode_votes
 		_refresh()
 
 
 ## Takes back the vote of someone who has left.
 func forget(voter: Node3D) -> void:
-	if _votes.erase(voter):
-		_refresh()
+	_votes.erase(voter)
+	_mode_votes.erase(voter)
+	_refresh()
 
 
 func has_everyone_voted() -> bool:
@@ -100,7 +121,8 @@ func has_everyone_voted() -> bool:
 
 
 func count_votes(index: int) -> int:
-	return _votes.values().count(index)
+	var votes := _mode_votes if index >= FIRST_MODE else _votes
+	return votes.values().count(index)
 
 
 ## The map with the most votes. Ties, and no votes at all, are settled by luck.
@@ -117,9 +139,19 @@ func pick_winner() -> int:
 	return best.pick_random()
 
 
-func highlight(winner: int) -> void:
+## The mode with more votes. If it's equal, it's the one this lobby is for.
+func pick_mode(usual: int) -> int:
+	var gap := count_votes(FIRST_MODE + 1) - count_votes(FIRST_MODE)
+	if gap == 0:
+		return usual
+	return 1 if gap > 0 else 0
+
+
+## Lights up the winning map and mode, or nothing for -1.
+func highlight(map: int, mode: int) -> void:
 	for i in _materials.size():
-		_materials[i].emission_energy_multiplier = 0.5 if i == winner else 0.0
+		var is_winner := i == map or (mode >= 0 and i == FIRST_MODE + mode)
+		_materials[i].emission_energy_multiplier = 0.5 if is_winner else 0.0
 
 
 ## Where a bot should stand to poke a board.
@@ -133,18 +165,20 @@ func get_random_spot() -> Vector3:
 
 ## The middle of a board's front face.
 func _get_board_front(index: int) -> Vector3:
-	var across := (index - (MapStyles.ALL.size() - 1) * 0.5) * BOARD_GAP
-	return MIDDLE + Vector3(across, BOARD_HEIGHT, -HALF_DEPTH + BOARD_SIZE.z)
+	return MIDDLE + Vector3(BOARD_PLACES[index], BOARD_HEIGHT, -HALF_DEPTH + BOARD_SIZE.z)
 
 
 func _build_board(level: GreyboxLevel, index: int) -> void:
 	var front := _get_board_front(index)
 	var base := front + Vector3(0, -BOARD_SIZE.y * 0.5, -BOARD_SIZE.z * 0.5)
 	level.add_box(base, BOARD_SIZE)
+	var color := MODE_COLOR
+	if index < FIRST_MODE:
+		color = MapStyles.ALL[index]["lamp_color"]
 	var material := StandardMaterial3D.new()
-	material.albedo_color = (MapStyles.ALL[index]["lamp_color"] as Color).darkened(0.8)
+	material.albedo_color = color.darkened(0.8)
 	material.emission_enabled = true
-	material.emission = MapStyles.ALL[index]["lamp_color"]
+	material.emission = color
 	material.emission_energy_multiplier = 0.0
 	_materials.append(material)
 	var mesh := BoxMesh.new()
@@ -161,14 +195,16 @@ func _build_board(level: GreyboxLevel, index: int) -> void:
 
 func _refresh() -> void:
 	for i in _labels.size():
+		var votes := _mode_votes if i >= FIRST_MODE else _votes
+		var about: Dictionary = MODES[i - FIRST_MODE] if i >= FIRST_MODE else MapStyles.ALL[i]
 		var voters := ""
-		for voter in _votes:
-			if _votes[voter] == i:
+		for voter in votes:
+			if votes[voter] == i:
 				voters += "%s\n" % names.get(voter, "?")
 		var count := count_votes(i)
 		_labels[i].text = "%s\n%s\n\n%d %s\n%s" % [
-			MapStyles.ALL[i]["name"],
-			MapStyles.ALL[i]["about"],
+			about["name"],
+			about["about"],
 			count,
 			"vote" if count == 1 else "votes",
 			voters,

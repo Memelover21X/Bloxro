@@ -21,12 +21,13 @@ var _socket: WebSocketPeer = null
 var _why := ""
 
 
-## `path` is "/quick" or "/room/1234".
-func open(path: String) -> void:
+## `path` is "/quick" or "/room/1234". The relay only lets players meet who have
+## the same `group`, which is a number.
+func open(path: String, group: String) -> void:
 	close()
 	_why = "Couldn't connect"
 	_socket = WebSocketPeer.new()
-	var address := "%s%s?v=%s" % [NetConfig.ADDRESS, path, NetConfig.get_version()]
+	var address := "%s%s?v=%s" % [NetConfig.ADDRESS, path, group]
 	if _socket.connect_to_url(address) != OK:
 		_socket = null
 		ended.emit(_why)

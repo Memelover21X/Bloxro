@@ -102,11 +102,20 @@ static func add_effects(
 ## Starts again from its lair, at the beginning of a round.
 func go_to_sleep(at: Vector3) -> void:
 	revive(at)
+	visible = true
 	yaw = -PI * 0.75
 	target = null
 	_ignored.clear()
 	_pain = 0.0
 	_enter(State.ASLEEP)
+
+
+## Out of the game, while a player is the brute.
+func bench() -> void:
+	alive = false
+	paused = true
+	visible = false
+	target = null
 
 
 ## Drops someone who has left the game.
@@ -232,6 +241,24 @@ func _use_senses() -> bool:
 	_clue.y = loudest.global_position.y
 	_enter(State.INVESTIGATE)
 	return true
+
+
+## Goes to look at a noise that nobody is standing at, such as a broken bottle.
+## It isn't fooled while it can tell where its target is.
+func hear(at: Vector3, loudness: float) -> void:
+	var is_idle := state in [State.PROWL, State.SEARCH, State.INVESTIGATE]
+	var is_unsure := state == State.CHASE and _blind_time > 0.4
+	if paused or not (is_idle or is_unsure):
+		return
+	var carry := loudness
+	if not level.can_see(global_position, at + Vector3.UP * 0.3):
+		carry *= WALL_MUFFLING
+	if global_position.distance_to(at) > carry:
+		return
+	target = null
+	_clue = level.nearest_free(at, true) + Vector3.UP * head_height()
+	_listen_time = 0.0
+	_enter(State.INVESTIGATE)
 
 
 ## Above zero when it can hear someone. Louder and closer gives a bigger number.

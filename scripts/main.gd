@@ -5,18 +5,28 @@ const SPAWN := Vector3(0, 1.0, 4)
 
 ## Turn this off to practise moving without being hunted.
 @export var brute_enabled := true
-## Lets the brute hear the player's real voice through the microphone.
-@export var brute_hears_voice := true
 
 var _xr: XRInterface
 var _use_xr := false
 var _vr_problem := ""
 var _reflection := MonkeyAvatar.new()
 var _match: BotMatch
+var _hub := Hub.new()
+var _statue_panels: Array[StatuePanel] = []
+var _exit_panel := ExitPanel.new()
+## The game that the player is trying to join others for, or -1.
+var _wanted_mode := -1
 var _lobby := Lobby.new()
 var _level: GreyboxLevel
 var _online := OnlineGame.new()
 var _online_panel := OnlinePanel.new()
+var _settings := GameSettings.new()
+var _settings_panel := SettingsPanel.new()
+var _comfort_view := ComfortView.new()
+var _updater := Updater.new()
+var _update_panel := UpdatePanel.new()
+var _is_update_confirmed := false
+var _normal_light := 0.0
 var _voice: VoiceMeter
 var _dread := Dread.new()
 var _blood_view := BloodView.new()
@@ -52,7 +62,7 @@ func _ready() -> void:
 		print("No headset found. Using desktop controls.")
 	$DesktopHud.visible = not _use_xr
 	screen_label.text = _vr_problem
-	player.global_position = SPAWN
+	player.global_position = Hub.PLAYER_START
 	add_child(_loading)
 	_loading.setup(camera)
 	_load_game()
@@ -67,8 +77,23 @@ func _load_game() -> void:
 	add_child(_level)
 	add_child(_lobby)
 	_lobby.build(_level)
+	add_child(_exit_panel)
+	_exit_panel.build(_level)
+	add_child(_hub)
+	_hub.build(_level)
+	_build_statue_panels()
 	add_child(_online_panel)
 	_online_panel.build(_level)
+	_settings.load_file()
+	add_child(_settings_panel)
+	_settings_panel.build(_level, _settings)
+	add_child(_update_panel)
+	_update_panel.build(_level)
+	add_child(_updater)
+	_updater.status_changed.connect(_update_panel.set_status)
+	_updater.installed.connect(_on_update_installed)
+	_update_panel.update_pressed.connect(_on_update_pressed)
+	_updater.check()
 	_loading.set_progress(0.3, "Failing the lights...")
 	await _wait(1.0)
 
@@ -85,6 +110,7 @@ func _load_game() -> void:
 	player.struck.connect(_on_player_struck)
 	player.wounded.connect(_on_player_wounded)
 	camera.add_child(_blood_view)
+	camera.add_child(_comfort_view)
 	add_child(_reflection)
 	_reflection.set_hand_materials(player.left.material, player.right.material)
 	_start_match(0)
@@ -92,19 +118,77 @@ func _load_game() -> void:
 	_loading.set_progress(0.8, "Feeding the brute...")
 	await _wait(1.0)
 
-	if brute_enabled and brute_hears_voice:
-		_voice = VoiceMeter.new()
-		add_child(_voice)
+	_normal_light = environment.ambient_light_energy
+	_settings.changed.connect(_on_settings_changed)
+	_apply_settings()
 	_loading.set_progress(1.0, "It knows you're here.")
 	await _wait(1.6)
 	_match.process_mode = Node.PROCESS_MODE_INHERIT
 	add_child(_online)
 	_online.match_needed.connect(_start_match)
 	_online.status_changed.connect(_online_panel.set_status)
-	_online_panel.join_pressed.connect(_online.join)
-	_online_panel.leave_pressed.connect(_online.leave)
+	_online.hosting.connect(_on_hosting)
+	_online.failed.connect(_on_connect_failed)
+	_online_panel.join_pressed.connect(_on_join_pressed)
+	_exit_panel.exit_pressed.connect(_on_exit_pressed)
 	_is_loaded = true
 	_loading.close()
+
+
+func _build_statue_panels() -> void:
+	# The brute stands on the left, and the fighters on the right.
+	for mode in Lobby.MODES.size():
+		var panel := StatuePanel.new()
+		add_child(panel)
+		panel.build(_level, mode, Hub.STATUE_X if mode == 0 else -Hub.STATUE_X)
+		panel.play_pressed.connect(_on_play_pressed)
+		_statue_panels.append(panel)
+
+
+func _on_play_pressed(mode: int, is_alone: bool) -> void:
+	if is_alone:
+		_enter_lobby(mode)
+		return
+	_wanted_mode = mode
+	_loading.open(Lobby.MODES[mode]["name"], "Looking for players...")
+	_loading.set_progress(0.6, "Looking for players...")
+	_online.join_public(mode)
+
+
+func _on_join_pressed(code: String) -> void:
+	_wanted_mode = -1
+	_loading.open("ROOM " + code, "Looking for your friends...")
+	_loading.set_progress(0.6, "Looking for your friends...")
+	_online.join_private(code)
+
+
+## Nobody else was there, so this headset starts the room.
+func _on_hosting() -> void:
+	_enter_lobby(maxi(_wanted_mode, 0))
+
+
+## Playing against bots is better than nothing, unless friends are waiting.
+func _on_connect_failed(_why: String) -> void:
+	if _wanted_mode >= 0:
+		_enter_lobby(_wanted_mode)
+	else:
+		_loading.close()
+
+
+func _enter_lobby(mode: int) -> void:
+	_loading.open(Lobby.MODES[mode]["name"], "Entering the lobby...")
+	_loading.set_progress(1.0, "Entering the lobby...")
+	_match.usual_mode = mode as BotMatch.Mode
+	_match.open_lobby()
+	await _wait(1.5)
+	_loading.close()
+
+
+func _on_exit_pressed() -> void:
+	var was_guest := _match is GuestMatch
+	_online.leave()
+	if not was_guest:
+		_match.open_hub()  # Guests get a new match, which starts there.
 
 
 ## Swaps the match for one of our own, or for a copy of the host's when
@@ -120,8 +204,10 @@ func _start_match(guest_id: int) -> void:
 		_match = guest_match
 	else:
 		_match = BotMatch.new()
+		_match.notice = _online.why_ended
 	_match.level = _level
 	_match.lobby = _lobby
+	_match.hub = _hub
 	_match.player = player
 	_match.player_start = SPAWN
 	_match.brute_enabled = brute_enabled
@@ -161,20 +247,82 @@ func _physics_process(delta: float) -> void:
 		player.make_noise(_voice.get_loudness() * player.max_noise)
 	if player.global_position.y < -5.0:
 		player.teleport(_match.get_safe_place())
-	_poke_online_panel()
+	_comfort_view.tick(delta, player.get_travel_speed())
+	_clear_the_air()
+	_poke_panels()
 	_check_buttons()
 	_dread.tick(delta, player.global_position, _get_brute_distance())
 	_update_reflection()
 	_update_labels()
 
 
-func _poke_online_panel() -> void:
-	if _match.phase != BotMatch.Phase.LOBBY:
-		return
+## The base is so big that the usual fog would hide its far end.
+func _clear_the_air() -> void:
+	if _match.phase == BotMatch.Phase.HUB:
+		environment.fog_density = 0.012
+		environment.fog_light_color = MapStyles.ALL[0]["fog_color"]
+	elif _match.phase == BotMatch.Phase.LOBBY:
+		environment.fog_density = 0.03
+
+
+func _poke_panels() -> void:
 	var hands: Array[Vector3] = [player.left.body.global_position, player.right.body.global_position]
-	if _online_panel.poke(hands):
+	var was_pressed := false
+	if _match.phase == BotMatch.Phase.LOBBY:
+		was_pressed = _exit_panel.poke(hands)
+	elif _match.phase == BotMatch.Phase.HUB and not _loading.visible:
+		var panels: Array[PokePanel] = [_online_panel, _settings_panel, _update_panel]
+		for statue_panel in _statue_panels:
+			panels.append(statue_panel)
+		for panel in panels:
+			was_pressed = panel.poke(hands) or was_pressed
+	if was_pressed:
 		for is_left: bool in [true, false]:
 			_on_hand_touched(is_left, 0.6)
+
+
+## The first poke asks, in case it was an accident.
+func _on_update_pressed() -> void:
+	if not _updater.has_update():
+		_updater.check()
+	elif _is_update_confirmed:
+		_is_update_confirmed = false
+		_updater.update()
+	else:
+		_is_update_confirmed = true
+		_update_panel.set_status(
+			"Get version %d?\nThe game will close after.\nPoke again for yes" % _updater.newest
+		)
+
+
+## Half of the old version may still be waiting to load, so the game has to stop.
+func _on_update_installed(version: int) -> void:
+	_is_loaded = false
+	_match.process_mode = Node.PROCESS_MODE_DISABLED
+	_online.leave()
+	_loading.open("UPDATED", "Version %d is ready. Press Play again." % version)
+	_loading.set_progress(1.0, "Version %d is ready. Press Play again." % version)
+	await _wait(6.0)
+	get_tree().quit()
+
+
+func _on_settings_changed() -> void:
+	_settings.save_file()
+	_apply_settings()
+
+
+func _apply_settings() -> void:
+	_settings.apply_to_player(player)
+	_comfort_view.strength = _settings.get_comfort()
+	environment.ambient_light_energy = _normal_light * _settings.get_light()
+	# The microphone is only opened if the player wants to be heard.
+	var is_heard := brute_enabled and _settings.get_index("voice") == 1
+	if is_heard and _voice == null:
+		_voice = VoiceMeter.new()
+		add_child(_voice)
+	elif not is_heard and _voice != null:
+		_voice.queue_free()
+		_voice = null
 
 
 ## Hides the move from the lobby to the map behind the loading screen.
@@ -189,7 +337,8 @@ func _on_travelling(style: Dictionary) -> void:
 func _update_reflection() -> void:
 	var head := player.get_head()
 	var gap := head.origin.x - GreyboxLevel.MIRROR_X
-	_reflection.visible = player.alive and gap > 0.0 and gap < 5.0 and absf(head.origin.z - 4.0) < 2.5
+	var is_near := gap > 0.0 and gap < 5.0 and absf(head.origin.z - 4.0) < 2.5
+	_reflection.visible = is_near and player.alive and not player.is_brute
 	if not _reflection.visible:
 		return
 	var flip := Vector3(-1, 1, 1)
@@ -234,10 +383,10 @@ func _check_buttons() -> void:
 
 
 func _get_brute_distance() -> float:
-	var brute := _match.brute
-	if brute == null or not brute.is_dangerous() or not player.alive:
+	var monster := _match.get_monster()
+	if monster == null or not monster.is_dangerous() or not player.alive:
 		return INF
-	return player.global_position.distance_to(brute.global_position)
+	return player.global_position.distance_to(monster.global_position)
 
 
 ## Run physics once per displayed frame, so hands don't stutter in the headset.
@@ -248,6 +397,8 @@ func _on_session_begun() -> void:
 
 
 func _on_hand_touched(is_left: bool, strength: float) -> void:
+	if player.is_brute and strength > 0.5:
+		_dread.stomp(player.global_position + Vector3.DOWN * 1.4)
 	if _use_xr:
 		var controller := left_controller if is_left else right_controller
 		controller.trigger_haptic_pulse("haptic", 0.0, strength, 0.04, 0.0)

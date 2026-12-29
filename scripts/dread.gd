@@ -10,6 +10,7 @@ const HEAR_HEART_WITHIN := 16.0
 var _drone := AudioStreamPlayer.new()
 var _heart := AudioStreamPlayer.new()
 var _bang := AudioStreamPlayer3D.new()
+var _step := AudioStreamPlayer3D.new()
 var _beat_time := 0.0
 var _bang_time := 12.0
 
@@ -25,6 +26,14 @@ func _ready() -> void:
 	_bang.pitch_scale = 0.6
 	_bang.unit_size = 6.0
 	add_child(_bang)
+	_step.stream = Sounds.thud()
+	add_child(_step)
+
+
+## A heavy footstep, for a player who is the brute.
+func stomp(at: Vector3) -> void:
+	_step.global_position = at
+	_step.play()
 
 
 ## `brute_distance` is INF when there is nothing to fear.

@@ -1,3 +1,4 @@
+# gdlint: disable=max-public-methods
 class_name ArmPlayer
 extends CharacterBody3D
 ## Legless player moved entirely by its arms.
@@ -21,6 +22,18 @@ const CLIMBABLE_MASK := 4
 const OWN_HEAD_LAYER := 2
 ## Push speed is averaged over this many ticks, to steady it.
 const SAMPLE_COUNT := 6
+const BODY_RADIUS := 0.2
+const BODY_HEIGHT := 0.9
+const HAND_RADIUS := 0.06
+const BRUTE_SIZE := 2.0
+## Wide enough that the brute can't follow anyone through small gaps.
+const BRUTE_RADIUS := 0.82
+## How much faster the brute is than everyone else.
+const BRUTE_SPEED := 1.2
+## Punches that the brute can take in quick succession, as for BruteBot.
+const PAIN_LIMIT := 4.0
+const PAIN_FADE := 0.4
+const STUNNED_SECONDS := 3.5
 
 @export_group("Speed")
 ## Speed limit when pushing off a surface, in m/s.
@@ -73,6 +86,9 @@ class Hand:
 	var side := 1.0
 	var local := Vector3.ZERO
 	var wants_grip := false
+	var was_closed := false
+	## The number of the item in this hand, or -1.
+	var item := -1
 	## Velocity compared with the body, smoothed a little.
 	var motion := Vector3.ZERO
 	var gripping := false
@@ -98,7 +114,14 @@ var is_guest := false
 var held := false
 var holder: Node3D = null
 var size := 1.0
+## True while it is this player's turn to be the brute.
+var is_brute := false
+## Held in place, while the others hide.
+var locked := false
+var stunned_time := 0.0
 var fists := Fists.new(self)
+## The things lying around that can be picked up, if there are any.
+var scrap: ScrapPile = null
 var hold_point := Vector3.ZERO
 ## How close the player is to breaking free, from 0 to 1.
 var struggle := 0.0
@@ -117,6 +140,9 @@ var _impact := 0.0
 var _impact_normal := Vector3.UP
 var _was_gripping := false
 var _turn_ready := true
+var _pain := 0.0
+var _usual_avatar: MonkeyAvatar
+var _brute_avatar: MonkeyAvatar = null
 
 @onready var origin: XROrigin3D = $XROrigin3D
 
@@ -128,6 +154,7 @@ func _ready() -> void:
 	avatar.head_layer = OWN_HEAD_LAYER
 	add_child(avatar)
 	avatar.set_hand_materials(left.material, right.material)
+	_usual_avatar = avatar
 
 
 ## Moves the player by one physics tick. All poses are in tracking space.
@@ -140,6 +167,8 @@ func step(
 	right_grip: bool
 ) -> void:
 	health.tick(delta)
+	stunned_time = maxf(stunned_time - delta, 0.0)
+	_pain = maxf(_pain - PAIN_FADE * delta, 0.0)
 	noise = maxf(noise - noise_fade * delta, 0.0)
 	avatar.set_plates(health.plates)
 	if held and _has_head:
@@ -163,7 +192,7 @@ func step(
 	if first_step:
 		_reset_hands()
 
-	if held:
+	if held or locked:
 		_step_carried(delta, head_motion)
 		return
 
@@ -192,7 +221,7 @@ func step(
 		hand.target = _hand_target(hand, global_position)
 		if not hand.touching:
 			hand.body.move_and_collide(hand.target - hand.body.global_position)
-		if hand.body.global_position.distance_to(hand.target) > unstick_distance:
+		if hand.body.global_position.distance_to(hand.target) > unstick_distance * size:
 			hand.gripping = false
 			_reset_hand(hand)
 
@@ -260,6 +289,9 @@ func make_noise(distance: float) -> void:
 func hit(plates: int, push: Vector3, attacker: Node3D) -> void:
 	if not alive or health.safe_time > 0.0:
 		return
+	if is_brute:
+		feel_pain(plates)
+		return
 	health.blame(attacker)
 	hurt.emit()
 	launch(push)
@@ -268,11 +300,18 @@ func hit(plates: int, push: Vector3, attacker: Node3D) -> void:
 
 ## Gets knocked back without being hurt.
 func shove(push: Vector3, attacker: Node3D) -> void:
-	if not alive or health.safe_time > 0.0:
+	if not alive or is_brute or health.safe_time > 0.0:
 		return
 	health.blame(attacker)
 	hurt.emit()
 	launch(push)
+
+
+## Torn in two by the brute.
+func rip(attacker: Node3D) -> void:
+	if alive and not is_brute and health.safe_time <= 0.0:
+		health.blame(attacker)
+		tear_apart()
 
 
 ## Sent flying by someone's grip. It will hurt if this ends against something.
@@ -288,9 +327,58 @@ func grab(by: Node3D) -> void:
 	holder = by
 	health.blame(by)
 	fists.release(Vector3.ZERO)
+	_drop_scrap()
 	hold_point = global_position
 	struggle = 0.0
 	hurt.emit()
+
+
+## The brute can't be wounded, but enough punches stun it.
+func feel_pain(amount: int) -> void:
+	hurt.emit()
+	_pain += amount
+	if _pain >= PAIN_LIMIT:
+		_pain = 0.0
+		stunned_time = STUNNED_SECONDS
+		fists.release(Vector3.ZERO)
+
+
+func is_dangerous() -> bool:
+	return is_brute and not locked
+
+
+## Turns into the brute, or back again.
+func set_brute(on: bool) -> void:
+	if on == is_brute:
+		return
+	is_brute = on
+	size = BRUTE_SIZE if on else 1.0
+	stunned_time = 0.0
+	_pain = 0.0
+	fists.set_brute(on)
+	_drop_scrap()
+	if on:
+		# Make room for the bigger body.
+		global_position.y += 0.75
+	_resize_body()
+	if on and _brute_avatar == null:
+		_brute_avatar = MonkeyAvatar.new()
+		_brute_avatar.size = BRUTE_SIZE
+		_brute_avatar.head_layer = OWN_HEAD_LAYER
+		BruteBot.dress(_brute_avatar)
+		add_child(_brute_avatar)
+		_brute_avatar.set_hand_materials(left.material, right.material)
+	avatar.visible = false
+	avatar = _brute_avatar if on else _usual_avatar
+	avatar.visible = alive
+
+
+## Holds the player in place, or lets them move again.
+func set_locked(on: bool) -> void:
+	if on == locked:
+		return
+	locked = on
+	hold_point = global_position
 
 
 func let_go() -> void:
@@ -310,6 +398,7 @@ func launch(push: Vector3) -> void:
 ## After this the player is a ghost: free to move and watch, but not to touch.
 func tear_apart() -> void:
 	fists.release(Vector3.ZERO)
+	_drop_scrap()
 	alive = false
 	held = false
 	velocity = Vector3.ZERO
@@ -343,7 +432,7 @@ func is_gripping() -> bool:
 ## grip move the view, so it stays comfortable.
 func _step_carried(delta: float, head_motion: Vector3) -> void:
 	global_position += head_motion
-	if held and global_position.distance_to(hold_point) > 0.3:
+	if global_position.distance_to(hold_point) > 0.3:
 		global_position = global_position.move_toward(hold_point, 5.0 * delta)
 	velocity = Vector3.ZERO
 	_samples.clear()
@@ -400,7 +489,7 @@ func _note_impact(normal: Vector3) -> void:
 ## Landing hard hurts, on hands or body. Catching a wall with grip is safe.
 func _take_impact() -> void:
 	var damage := Health.get_impact_damage(_impact, _thrown_time > 0.0)
-	if damage == 0 or not alive or health.safe_time > 0.0:
+	if damage == 0 or is_brute or not alive or health.safe_time > 0.0:
 		return
 	_thrown_time = 0.0
 	hurt.emit()
@@ -410,21 +499,62 @@ func _take_impact() -> void:
 func _track_motion(hand: Hand, new_local: Vector3, delta: float) -> void:
 	if not _has_head:
 		return
-	var moved := origin.basis * (new_local - hand.local) * arm_scale / delta
+	var moved := origin.basis * (new_local - hand.local) * arm_scale * size / delta
 	hand.motion = hand.motion.lerp(moved, 0.5)
 
 
 ## Punches, shoves and grabs. A hand holding a wall is busy.
 func _use_fists(delta: float) -> void:
-	if not alive:
+	if not alive or locked or stunned_time > 0.0:
 		return
 	fists.tick(delta)
 	for i in _hands.size():
 		var hand := _hands[i]
-		if hand.gripping:
+		if hand.gripping or _use_scrap(hand, i):
 			continue
 		if fists.use_hand(i, hand.body.global_position, hand.motion, hand.wants_grip):
 			struck.emit(i == 0)
+
+
+## Picks up and throws things. Returns true if that keeps the hand busy.
+func _use_scrap(hand: Hand, index: int) -> bool:
+	var just_closed := hand.wants_grip and not hand.was_closed
+	hand.was_closed = hand.wants_grip
+	if scrap == null or is_brute:
+		return false
+	hand.item = scrap.find_held(self, index)
+	if hand.item >= 0:
+		if not hand.wants_grip:
+			scrap.toss(hand.item, self, hand.motion * ScrapPile.THROW_BOOST + velocity)
+			hand.item = -1
+		return true
+	if just_closed:
+		var near := scrap.find_near(hand.body.global_position)
+		if near >= 0 and scrap.pick(near, self, index):
+			hand.item = near
+			struck.emit(index == 0)
+			return true
+	return false
+
+
+## Drops everything, when dying or being grabbed.
+func _drop_scrap() -> void:
+	for hand in _hands:
+		hand.item = -1
+	if scrap != null:
+		scrap.drop_all(self)
+
+
+func _resize_body() -> void:
+	var collider := $Shape as CollisionShape3D
+	var capsule := collider.shape as CapsuleShape3D
+	# A capsule can't be wider than it is tall, even for a moment.
+	capsule.radius = 0.1
+	capsule.height = BODY_HEIGHT * size
+	capsule.radius = BRUTE_RADIUS if is_brute else BODY_RADIUS
+	collider.position.y = -0.3 * size
+	for hand in _hands:
+		hand.shape.radius = HAND_RADIUS * size
 
 
 func _setup_hand(hand: Hand, body: CharacterBody3D, side: float) -> void:
@@ -457,7 +587,8 @@ func _update_hand(hand: Hand, head_position: Vector3, delta: float) -> void:
 			# Surfaces can let a pressed hand slide. See level.gd.
 			var slip: float = hit.get_collider().get_meta("slip", 0.03)
 			hand.body.move_and_collide(hit.get_remainder().slide(hit.get_normal()) * slip)
-		if hand.wants_grip and not exhausted and fists.holding == null and _can_grab(hand):
+		if hand.wants_grip and not exhausted and fists.holding == null and hand.item < 0 \
+				and _can_grab(hand):
 			hand.gripping = true
 
 	if hand.gripping:
@@ -488,7 +619,9 @@ func _hand_target(hand: Hand, head_position: Vector3) -> Vector3:
 	sideways.y = 0.0
 	var shoulder := head_position + Vector3.DOWN * MonkeyAvatar.SHOULDER_DROP
 	shoulder += sideways.normalized() * MonkeyAvatar.SHOULDER_WIDTH * hand.side
-	return shoulder + ((target - shoulder) * arm_scale).limit_length(max_reach)
+	var reach := ((target - shoulder) * arm_scale).limit_length(max_reach)
+	# The brute's arms and shoulders are bigger by its size.
+	return head_position + (shoulder + reach - head_position) * size
 
 
 ## Slides the body through the world. Returns the part of `drive` that wasn't
@@ -539,7 +672,8 @@ func _release_velocity() -> Vector3:
 	if average.length() < min_push_speed:
 		return Vector3.ZERO
 	var limit := max_fling_speed if _was_gripping else max_push_speed
-	return (average * push_multiplier).limit_length(limit)
+	var boost := BRUTE_SPEED if is_brute else 1.0
+	return (average * push_multiplier * boost).limit_length(limit * boost)
 
 
 func _update_grip_meter(delta: float) -> void:
