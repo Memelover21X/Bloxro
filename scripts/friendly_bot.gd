@@ -22,6 +22,8 @@ var rivals: Array = []
 var is_showdown := false
 ## Set while it is waiting in the lobby.
 var lobby: Lobby = null
+## Set while it is hanging around in the base.
+var hub: Hub = null
 
 var _goal := Vector3.ZERO
 var _goal_time := 0.0
@@ -40,6 +42,7 @@ var _poke_time := 0.0
 func revive(at: Vector3) -> void:
 	super(at)
 	lobby = null
+	hub = null
 	is_showdown = false
 	_enemy = null
 	_grudge_time = 0.0
@@ -58,6 +61,14 @@ func enter_lobby(new_lobby: Lobby, at: Vector3) -> void:
 	_vote_time = randf_range(2.0, 11.0)
 	_poke_time = 0.0
 	_goal = lobby.get_random_spot()
+
+
+func enter_hub(new_hub: Hub, at: Vector3) -> void:
+	revive(at)
+	hub = new_hub
+	room_middle = Hub.MIDDLE
+	room_reach = Hub.HALF_DEPTH
+	_goal = hub.get_random_spot()
 
 
 func remember_attacker(attacker: Node3D) -> void:
@@ -85,6 +96,11 @@ func hit(plates: int, push: Vector3, attacker: Node3D) -> void:
 func _think(delta: float) -> void:
 	if lobby != null:
 		_wait_in_lobby(delta)
+		return
+	if hub != null:
+		_goal_time -= delta
+		_right_pose = Vector3.INF
+		_hang_around(delta, hub.get_random_spot())
 		return
 	_goal_time -= delta
 	_grudge_time -= delta
@@ -132,12 +148,18 @@ func _wait_in_lobby(delta: float) -> void:
 	elif _vote_time <= 0.0:
 		if _stroll_to(lobby.get_voting_spot(_vote), delta):
 			_poke_time = 0.6
-	elif _is_near_player():
+	else:
+		_hang_around(delta, lobby.get_random_spot())
+
+
+## Waves at the player, or wanders over to `next_spot` when it gets bored.
+func _hang_around(delta: float, next_spot: Vector3) -> void:
+	if _is_near_player():
 		face(player.global_position, delta)
-		_right_pose = Vector3(0.45 + 0.12 * sin(_vote_time * 9.0), 0.35, -0.2)
+		_right_pose = Vector3(0.45 + 0.12 * sin(_goal_time * 9.0), 0.35, -0.2)
 		stay(delta)
 	elif _stroll_to(_goal, delta) and _goal_time <= 0.0:
-		_goal = lobby.get_random_spot()
+		_goal = next_spot
 		_goal_time = randf_range(2.0, 5.0)
 
 

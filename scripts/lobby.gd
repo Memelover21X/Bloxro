@@ -58,7 +58,7 @@ func build(level: GreyboxLevel) -> void:
 	title.position = _get_board_front(1) + Vector3(0, 1.35, 0.02)
 	title.modulate = Color(0.85, 0.12, 0.08)
 	for i in MODES.size():
-		var heading := _make_label("GAME MODE", 0.004)
+		var heading := _make_label("CHANGE GAME", 0.004)
 		heading.position = _get_board_front(FIRST_MODE + i) + Vector3(0, 1.0, 0.02)
 		heading.modulate = MODE_COLOR
 
@@ -116,9 +116,8 @@ func forget(voter: Node3D) -> void:
 	_refresh()
 
 
-## True when nobody needs more time. `player_count` leaves out the bots.
-func has_everyone_voted(player_count: int) -> bool:
-	return _votes.size() >= names.size() and _mode_votes.size() >= player_count
+func has_everyone_voted() -> bool:
+	return _votes.size() >= names.size()
 
 
 func count_votes(index: int) -> int:
@@ -140,9 +139,12 @@ func pick_winner() -> int:
 	return best.pick_random()
 
 
-## The mode with more votes. If it's equal, it's the usual one.
-func pick_mode() -> int:
-	return 1 if count_votes(FIRST_MODE + 1) > count_votes(FIRST_MODE) else 0
+## The mode with more votes. If it's equal, it's the one this lobby is for.
+func pick_mode(usual: int) -> int:
+	var gap := count_votes(FIRST_MODE + 1) - count_votes(FIRST_MODE)
+	if gap == 0:
+		return usual
+	return 1 if gap > 0 else 0
 
 
 ## Lights up the winning map and mode, or nothing for -1.

@@ -11,6 +11,11 @@ var _use_xr := false
 var _vr_problem := ""
 var _reflection := MonkeyAvatar.new()
 var _match: BotMatch
+var _hub := Hub.new()
+var _statue_panels: Array[StatuePanel] = []
+var _exit_panel := ExitPanel.new()
+## The game that the player is trying to join others for, or -1.
+var _wanted_mode := -1
 var _lobby := Lobby.new()
 var _level: GreyboxLevel
 var _online := OnlineGame.new()
@@ -57,7 +62,7 @@ func _ready() -> void:
 		print("No headset found. Using desktop controls.")
 	$DesktopHud.visible = not _use_xr
 	screen_label.text = _vr_problem
-	player.global_position = SPAWN
+	player.global_position = Hub.PLAYER_START
 	add_child(_loading)
 	_loading.setup(camera)
 	_load_game()
@@ -72,6 +77,11 @@ func _load_game() -> void:
 	add_child(_level)
 	add_child(_lobby)
 	_lobby.build(_level)
+	add_child(_exit_panel)
+	_exit_panel.build(_level)
+	add_child(_hub)
+	_hub.build(_level)
+	_build_statue_panels()
 	add_child(_online_panel)
 	_online_panel.build(_level)
 	_settings.load_file()
@@ -117,10 +127,68 @@ func _load_game() -> void:
 	add_child(_online)
 	_online.match_needed.connect(_start_match)
 	_online.status_changed.connect(_online_panel.set_status)
-	_online_panel.join_pressed.connect(_online.join)
-	_online_panel.leave_pressed.connect(_online.leave)
+	_online.hosting.connect(_on_hosting)
+	_online.failed.connect(_on_connect_failed)
+	_online_panel.join_pressed.connect(_on_join_pressed)
+	_exit_panel.exit_pressed.connect(_on_exit_pressed)
 	_is_loaded = true
 	_loading.close()
+
+
+func _build_statue_panels() -> void:
+	# The brute stands on the left, and the fighters on the right.
+	for mode in Lobby.MODES.size():
+		var panel := StatuePanel.new()
+		add_child(panel)
+		panel.build(_level, mode, Hub.STATUE_X if mode == 0 else -Hub.STATUE_X)
+		panel.play_pressed.connect(_on_play_pressed)
+		_statue_panels.append(panel)
+
+
+func _on_play_pressed(mode: int, is_alone: bool) -> void:
+	if is_alone:
+		_enter_lobby(mode)
+		return
+	_wanted_mode = mode
+	_loading.open(Lobby.MODES[mode]["name"], "Looking for players...")
+	_loading.set_progress(0.6, "Looking for players...")
+	_online.join_public(mode)
+
+
+func _on_join_pressed(code: String) -> void:
+	_wanted_mode = -1
+	_loading.open("ROOM " + code, "Looking for your friends...")
+	_loading.set_progress(0.6, "Looking for your friends...")
+	_online.join_private(code)
+
+
+## Nobody else was there, so this headset starts the room.
+func _on_hosting() -> void:
+	_enter_lobby(maxi(_wanted_mode, 0))
+
+
+## Playing against bots is better than nothing, unless friends are waiting.
+func _on_connect_failed(_why: String) -> void:
+	if _wanted_mode >= 0:
+		_enter_lobby(_wanted_mode)
+	else:
+		_loading.close()
+
+
+func _enter_lobby(mode: int) -> void:
+	_loading.open(Lobby.MODES[mode]["name"], "Entering the lobby...")
+	_loading.set_progress(1.0, "Entering the lobby...")
+	_match.usual_mode = mode as BotMatch.Mode
+	_match.open_lobby()
+	await _wait(1.5)
+	_loading.close()
+
+
+func _on_exit_pressed() -> void:
+	var was_guest := _match is GuestMatch
+	_online.leave()
+	if not was_guest:
+		_match.open_hub()  # Guests get a new match, which starts there.
 
 
 ## Swaps the match for one of our own, or for a copy of the host's when
@@ -136,8 +204,10 @@ func _start_match(guest_id: int) -> void:
 		_match = guest_match
 	else:
 		_match = BotMatch.new()
+		_match.notice = _online.why_ended
 	_match.level = _level
 	_match.lobby = _lobby
+	_match.hub = _hub
 	_match.player = player
 	_match.player_start = SPAWN
 	_match.brute_enabled = brute_enabled
@@ -178,6 +248,7 @@ func _physics_process(delta: float) -> void:
 	if player.global_position.y < -5.0:
 		player.teleport(_match.get_safe_place())
 	_comfort_view.tick(delta, player.get_travel_speed())
+	_clear_the_air()
 	_poke_panels()
 	_check_buttons()
 	_dread.tick(delta, player.global_position, _get_brute_distance())
@@ -185,11 +256,27 @@ func _physics_process(delta: float) -> void:
 	_update_labels()
 
 
+## The base is so big that the usual fog would hide its far end.
+func _clear_the_air() -> void:
+	if _match.phase == BotMatch.Phase.HUB:
+		environment.fog_density = 0.012
+		environment.fog_light_color = MapStyles.ALL[0]["fog_color"]
+	elif _match.phase == BotMatch.Phase.LOBBY:
+		environment.fog_density = 0.03
+
+
 func _poke_panels() -> void:
-	if _match.phase != BotMatch.Phase.LOBBY:
-		return
 	var hands: Array[Vector3] = [player.left.body.global_position, player.right.body.global_position]
-	if _online_panel.poke(hands) or _settings_panel.poke(hands) or _update_panel.poke(hands):
+	var was_pressed := false
+	if _match.phase == BotMatch.Phase.LOBBY:
+		was_pressed = _exit_panel.poke(hands)
+	elif _match.phase == BotMatch.Phase.HUB and not _loading.visible:
+		var panels: Array[PokePanel] = [_online_panel, _settings_panel, _update_panel]
+		for statue_panel in _statue_panels:
+			panels.append(statue_panel)
+		for panel in panels:
+			was_pressed = panel.poke(hands) or was_pressed
+	if was_pressed:
 		for is_left: bool in [true, false]:
 			_on_hand_touched(is_left, 0.6)
 

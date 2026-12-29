@@ -14,12 +14,14 @@ scripts/comfort_view.gd
 scripts/debris.gd
 scripts/desktop_input.gd
 scripts/dread.gd
+scripts/exit_panel.gd
 scripts/failing_lamp.gd
 scripts/fists.gd
 scripts/friendly_bot.gd
 scripts/game_settings.gd
 scripts/guest_match.gd
 scripts/health.gd
+scripts/hub.gd
 scripts/hunt.gd
 scripts/level.gd
 scripts/loading_screen.gd
@@ -39,6 +41,7 @@ scripts/scrap.gd
 scripts/scrap_pile.gd
 scripts/settings_panel.gd
 scripts/sounds.gd
+scripts/statue_panel.gd
 scripts/update_panel.gd
 scripts/updater.gd
 scripts/voice_meter.gd
@@ -46,6 +49,8 @@ tests/test_bots.gd
 tests/test_bots.tscn
 tests/test_fighting.gd
 tests/test_fighting.tscn
+tests/test_hub.gd
+tests/test_hub.tscn
 tests/test_hunt.gd
 tests/test_hunt.tscn
 tests/test_movement.gd

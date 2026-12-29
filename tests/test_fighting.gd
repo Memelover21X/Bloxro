@@ -55,7 +55,7 @@ func _test_lobby() -> void:
 		_match.tick(DT)
 		if _match.phase == BotMatch.Phase.TRAVEL:
 			break
-	_check("all the bots vote too", _match.lobby.has_everyone_voted(0))
+	_check("all the bots vote too", _match.lobby.has_everyone_voted())
 	_check("the vote ends", _match.phase == BotMatch.Phase.TRAVEL)
 	for i in roundi(5.0 / DT):
 		_match.tick(DT)

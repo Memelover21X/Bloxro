@@ -9,12 +9,17 @@ extends Node
 ## A different kind of match is needed. `guest_id` is 0 to play offline.
 signal match_needed(guest_id: int)
 signal status_changed(text: String)
+## This headset is the host of a new room.
+signal hosting
+## Connecting didn't work.
+signal failed(why: String)
 
 enum Role { OFFLINE, CONNECTING, HOST, GUEST }
 
 const SEND_EVERY := 1.0 / 15.0
 ## Give up on a host who has gone silent for this long.
 const SILENCE_LIMIT := 10.0
+const CONNECT_LIMIT := 8.0
 ## The furthest that someone can be touched from, allowing for delay.
 const TOUCH_DISTANCE := 3.0
 ## A little longer than a grab can last.
@@ -24,6 +29,8 @@ const LONGEST_BRUTE_HOLD := 5.0
 var game: BotMatch
 var net := Net.new()
 var role := Role.OFFLINE
+## Why the last room ended.
+var why_ended := ""
 
 var _send_time := 0.0
 var _silence := 0.0
@@ -40,17 +47,27 @@ func _ready() -> void:
 	net.ended.connect(_on_ended)
 
 
-## An empty code joins any public room.
-func join(code: String) -> void:
+## Joins anyone who is playing this mode.
+func join_public(mode: int) -> void:
+	# Players looking for different games have different groups.
+	_connect("Quick play", "/quick", "%s%d" % [NetConfig.get_version(), mode + 1])
+
+
+func join_private(code: String) -> void:
+	_connect("Room " + code, "/room/" + code, NetConfig.get_version())
+
+
+func _connect(room: String, path: String, group: String) -> void:
 	if role != Role.OFFLINE:
 		return
 	if not NetConfig.is_set_up():
-		status_changed.emit("Online play isn't set up yet")
+		failed.emit("Online play isn't set up yet")
 		return
 	role = Role.CONNECTING
-	_room = "Quick play" if code == "" else "Room " + code
+	_silence = 0.0
+	_room = room
 	status_changed.emit("Connecting...")
-	net.open("/quick" if code == "" else "/room/" + code)
+	net.open(path, group)
 
 
 func leave() -> void:
@@ -82,6 +99,10 @@ func tick(delta: float) -> void:
 			_on_ended("The host stopped responding")
 			return
 	else:
+		_silence += delta
+		if role == Role.CONNECTING and _silence > CONNECT_LIMIT:
+			net.close()
+			_on_ended("Couldn't connect")
 		return
 	_send_time += delta
 	if _send_time < SEND_EVERY:
@@ -112,6 +133,7 @@ func _on_welcomed(id: int, host_id: int) -> void:
 	_silence = 0.0
 	if id == host_id:
 		role = Role.HOST
+		hosting.emit()
 	else:
 		role = Role.GUEST
 		match_needed.emit(id)
@@ -133,12 +155,15 @@ func _on_player_left(id: int) -> void:
 func _on_ended(why: String) -> void:
 	var was := role
 	role = Role.OFFLINE
+	why_ended = why
 	_hold_times.clear()
 	if was == Role.GUEST:
 		match_needed.emit(0)
 	elif was == Role.HOST:
 		game.remove_guests()
 	status_changed.emit(why)
+	if was == Role.CONNECTING:
+		failed.emit(why)
 
 
 func _show_room() -> void:

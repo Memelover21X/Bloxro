@@ -1,6 +1,6 @@
 class_name SettingsPanel
 extends PokePanel
-## The settings, on the right wall of the lobby.
+## The settings, on the right wall of the base.
 
 const ROW_HEIGHT := 0.29
 const ARROW_SIZE := Vector2(0.24, 0.22)
@@ -11,8 +11,8 @@ var _values := {}
 
 func build(level: GreyboxLevel, settings: GameSettings) -> void:
 	_settings = settings
-	front = Vector3(Lobby.HALF_WIDTH - DEPTH, 1.0, 58.5)
-	facing = -1.0
+	front = Vector3(Hub.HALF_WIDTH - DEPTH, 1.0, 108.0)
+	yaw = -PI / 2.0
 	build_wall(level, Vector2(2.4, 1.7))
 	_add_label("SETTINGS", Vector2(0, 1.05), 0.005)
 	var row := 0

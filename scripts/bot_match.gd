@@ -9,7 +9,7 @@ signal arrived
 ## Something happened to a guest, whose headset needs to know.
 signal told(guest_id: int, kind: String, push: Vector3, amount: int, by_id: int)
 
-enum Phase { LOBBY, TRAVEL, PLAYING }
+enum Phase { LOBBY, TRAVEL, PLAYING, HUB }
 enum Mode { LAST_ALIVE, HUNT }
 
 const VOTE_SECONDS := 20.0
@@ -70,6 +70,10 @@ var brute_enabled := true
 var brute: Node3D
 var friends: Array[FriendlyBot] = []
 var lobby: Lobby
+## The base. Without one, everyone starts in the lobby.
+var hub: Hub = null
+## The mode this lobby is for, unless the players vote for the other one.
+var usual_mode := Mode.LAST_ALIVE
 var phase := Phase.LOBBY
 var style_index := 0
 var mode := Mode.LAST_ALIVE
@@ -82,6 +86,8 @@ var is_over := false
 var scores := {}
 
 var scrap := ScrapPile.new()
+## Something to tell the player in the base, such as why they are back.
+var notice := ""
 
 var _names := {}
 var _ids := {}
@@ -92,6 +98,7 @@ var _humans: Array = []
 var _sudden_death_at := SUDDEN_DEATH_TIME
 var _break_time := 0.0
 var _vote_time := 0.0
+var _hub_time := 0.0
 var _travel_time := 0.0
 var _is_vote_over := false
 var _winner: Node3D = null
@@ -123,7 +130,10 @@ func _ready() -> void:
 		_ids[brute] = BRUTE_ID
 		_by_id[BRUTE_ID] = brute
 	_fill_with_bots()
-	open_lobby()
+	if hub != null:
+		open_hub()
+	else:
+		open_lobby()
 
 
 func _add_scrap() -> void:
@@ -157,6 +167,10 @@ func _physics_process(delta: float) -> void:
 
 func tick(delta: float) -> void:
 	scrap.tick(delta, player.fists.rivals)
+	if phase == Phase.HUB:
+		_hub_time += delta
+		_keep_safe()
+		return
 	if phase == Phase.LOBBY:
 		_run_vote(delta)
 		return
@@ -188,32 +202,50 @@ func tick(delta: float) -> void:
 	_check_for_winner()
 
 
-## Brings everyone to the lobby for a new match.
-func open_lobby() -> void:
-	phase = Phase.LOBBY
+## Takes the player to the base, to choose a game.
+func open_hub() -> void:
+	_clear_match(Phase.HUB)
+	_hub_time = 0.0
+	player.revive(Hub.PLAYER_START)
+	for i in friends.size():
+		friends[i].enter_hub(hub, Hub.BOT_STARTS[i])
+
+
+## Ends any match, and puts the brute away.
+func _clear_match(new_phase: Phase) -> void:
+	phase = new_phase
 	is_over = false
 	round_number = 1
 	round_count = ROUNDS
+	mode = usual_mode
 	hunt.stop()
 	_apply_roles()
-	_vote_time = VOTE_SECONDS
-	_is_vote_over = false
+	_update_lock()
 	for fighter in _fighters:
 		scores[fighter] = 0
-	lobby.clear_votes()
-	lobby.highlight(-1, -1)
 	_fill_with_bots()
-	for i in _humans.size():
-		_humans[i].revive(LOBBY_STARTS[i % LOBBY_STARTS.size()])
-	for i in friends.size():
-		friends[i].enter_lobby(lobby, Lobby.BOT_STARTS[i])
 	if brute != null:
 		brute.go_to_sleep(BRUTE_START)
 		brute.paused = true
 
 
+## Brings everyone to the lobby for a new match.
+func open_lobby() -> void:
+	_clear_match(Phase.LOBBY)
+	_vote_time = VOTE_SECONDS
+	_is_vote_over = false
+	lobby.clear_votes()
+	lobby.highlight(-1, -1)
+	for i in _humans.size():
+		_humans[i].revive(LOBBY_STARTS[i % LOBBY_STARTS.size()])
+	for i in friends.size():
+		friends[i].enter_lobby(lobby, Lobby.BOT_STARTS[i])
+
+
 ## Where to put the player if they ever fall out of the world.
 func get_safe_place() -> Vector3:
+	if phase == Phase.HUB:
+		return Hub.PLAYER_START
 	return player_start if phase == Phase.PLAYING else Lobby.PLAYER_START
 
 
@@ -282,7 +314,7 @@ func _check_hunt() -> void:
 func skip() -> void:
 	if phase == Phase.LOBBY:
 		_vote_time = minf(_vote_time, 0.0)
-	elif phase == Phase.TRAVEL:
+	elif phase == Phase.TRAVEL or phase == Phase.HUB:
 		return
 	elif player.alive and not is_over:
 		start_round()
@@ -443,14 +475,23 @@ func _get_ghost_message() -> String:
 
 
 func _get_lobby_message() -> String:
+	if phase == Phase.HUB:
+		if _hub_time > 8.0:
+			return ""
+		return (notice + "\n" if notice != "" else "") + "Poke PLAY by a statue"
 	if _is_vote_over:
 		return "%s\n%s" % [MapStyles.ALL[style_index]["name"], Lobby.MODES[mode]["name"]]
-	return "Poke a map and a mode\n%d" % ceili(_vote_time)
+	return "%s\nPoke a map to vote: %d" % [Lobby.MODES[mode]["name"], ceili(_vote_time)]
+
+
+## There is no fighting in the base or the lobby.
+func _keep_safe() -> void:
+	for fighter in _fighters:
+		fighter.health.safe_time = 1.0
 
 
 func _run_vote(delta: float) -> void:
-	for fighter in _fighters:
-		fighter.health.safe_time = 1.0  # No fighting in the lobby.
+	_keep_safe()
 	_vote_time -= delta
 	if _is_vote_over:
 		if _vote_time <= -RESULT_SECONDS:
@@ -460,13 +501,13 @@ func _run_vote(delta: float) -> void:
 		return
 	lobby.poke(player, player.left.body.global_position)
 	lobby.poke(player, player.right.body.global_position)
-	if lobby.has_everyone_voted(_humans.size()):
+	mode = lobby.pick_mode(usual_mode) as Mode
+	if lobby.has_everyone_voted():
 		_vote_time = minf(_vote_time, VOTE_CLOSING_SECONDS)
 	if _vote_time <= 0.0:
 		_is_vote_over = true
 		_vote_time = 0.0
 		style_index = lobby.pick_winner()
-		mode = lobby.pick_mode() as Mode
 		if mode == Mode.HUNT:
 			hunt.plan(_humans)
 			round_count = hunt.get_round_count()

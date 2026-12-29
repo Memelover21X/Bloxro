@@ -60,18 +60,23 @@ XR Mode as OpenXR and the Meta plugin as enabled.
 More detail: [Deploying to Android](https://docs.godotengine.org/en/stable/tutorials/xr/deploying_to_android.html)
 and [Exporting for Android](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_android.html).
 
-## Lobby
+## The base and the lobby
 
-The game opens on a loading screen, then everyone meets in the lobby. Poke a board
-to vote for a map before the 20 seconds run out; B ends the vote early. The bots
-vote too. For now the three maps share one layout and differ only in lighting and
-fog. They are listed in `scripts/map_styles.gd`. After five rounds, everyone goes
-back to the lobby.
+The game opens in the base, a big room with a statue for each game. In front of each one:
+
+- **Play** looks online for others who want the same game. If there is nobody, you
+  start a room that others can join, and bots fill in.
+- **Play alone** stays offline, with bots.
+
+Both lead to that game's lobby. Poke a board there to vote for a map before the 20
+seconds run out; B ends the vote early. The three maps share one layout and differ in
+lighting and fog. They are listed in `scripts/map_styles.gd`. When a match ends, everyone
+goes back to the lobby. **Back to base** leaves it.
 
 ## Game modes
 
-Two more boards in the lobby choose how to play. If the votes are equal, it is the
-usual mode. The bots don't vote on this.
+The statue you pick chooses the mode. The outer two boards in the lobby can change it,
+if more people vote for the other one. The bots don't vote on this.
 
 - **Last one alive** is the usual five rounds, described below.
 - **Be the brute** gives each player a turn as the brute, hunting everyone else for
@@ -86,8 +91,8 @@ surviving scores 2. The rules are in `scripts/hunt.gd`.
 
 ## Playing online
 
-Use the panel on the left wall of the lobby. **Quick play** joins anyone who is
-looking for a game. To play with friends, all enter the same four numbers and press
+Poke **Play** by a statue to join anyone who is looking for that game. To play with
+friends, use the numbers on the left wall of the base: all enter the same four, and press
 **Join**. Up to 8 can play, and bots fill in when there are fewer than 4 of you.
 Everyone needs the same version of the game.
 
@@ -123,7 +128,7 @@ without hurting them, and hitting the brute makes it come for you.
 
 ## Settings
 
-The panel on the right wall of the lobby changes turning, arm length, brightness,
+The panel on the right wall of the base changes turning, arm length, brightness,
 whether the brute can hear your voice, and how much the edges of the view darken when
 you move fast. Choices are saved. They are listed in `scripts/game_settings.gd`.
 
@@ -140,7 +145,7 @@ shake your hands to break free.
 
 The game asks to use the microphone so that the brute can hear you. It only checks
 how loud you are, and never records or sends anything. Set **My voice** to
-**Ignored** in the lobby to turn it off. To practise without the brute, turn off
+**Ignored** in the base to turn it off. To practise without the brute, turn off
 `Brute Enabled` on the root of `scenes/main.tscn`. The brute's senses and timings are at the top of `scripts/brute_bot.gd`.
 
 ## Tuning
@@ -150,7 +155,7 @@ the Inspector. The movement code is in `scripts/arm_player.gd`.
 
 ## Updates
 
-The panel by the online buttons in the lobby says when there is a newer version. Poke
+The panel on the left wall of the base says when there is a newer version. Poke
 **Update** twice to get it. The game then closes, and pressing Play in Godot starts the
 new version. This works on a PC and in the Quest's Godot app, but not in an exported app.
 
@@ -171,5 +176,6 @@ list and in the game. Set it with `tools/set_version.sh <number>`.
     godot --headless --path . res://tests/test_fighting.tscn
     godot --headless --path . res://tests/test_scrap.tscn
     godot --headless --path . res://tests/test_hunt.tscn
+    godot --headless --path . res://tests/test_hub.tscn
 
 .

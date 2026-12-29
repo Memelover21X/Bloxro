@@ -1,6 +1,6 @@
 class_name UpdatePanel
 extends PokePanel
-## Shows whether there is a new version of the game, on the left wall of the lobby.
+## Shows whether there is a new version of the game, on the left wall of the base.
 
 signal update_pressed
 
@@ -8,7 +8,7 @@ var _status: Label3D
 
 
 func build(level: GreyboxLevel) -> void:
-	front = Vector3(-Lobby.HALF_WIDTH + DEPTH, 1.0, 62.6)
+	front = Vector3(-Hub.HALF_WIDTH + DEPTH, 1.0, 112.0)
 	build_wall(level, Vector2(1.6, 1.2))
 	_add_label("VERSION " + NetConfig.get_version(), Vector2(0, 0.42), 0.0035)
 	_status = _add_label("", Vector2(0, 0.1), 0.0024)

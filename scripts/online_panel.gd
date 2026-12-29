@@ -1,9 +1,8 @@
 class_name OnlinePanel
 extends PokePanel
-## Buttons on the left wall of the lobby for joining other players.
+## Number buttons on the left wall of the base, for meeting friends in a room.
 
 signal join_pressed(code: String)
-signal leave_pressed
 
 const CODE_LENGTH := 4
 
@@ -13,13 +12,11 @@ var _status_label: Label3D
 
 
 func build(level: GreyboxLevel) -> void:
-	front = Vector3(-Lobby.HALF_WIDTH + DEPTH, 1.0, 59.0)
+	front = Vector3(-Hub.HALF_WIDTH + DEPTH, 1.0, 108.0)
 	build_wall(level, Vector2(2.4, 1.7))
-	_add_label("PLAY ONLINE", Vector2(0, 1.05), 0.005)
-	_add_button("QUICK PLAY", Vector2(-0.6, 0.6), Vector2(1.0, 0.26))
-	_add_button("LEAVE ROOM", Vector2(-0.6, 0.25), Vector2(1.0, 0.26))
-	_status_label = _add_label("Playing offline", Vector2(-0.6, -0.15), 0.0024)
-	_add_label("Friends: enter the same\n4 numbers, then JOIN", Vector2(-0.6, -0.55), 0.0022)
+	_add_label("PLAY WITH FRIENDS", Vector2(0, 1.05), 0.005)
+	_add_label("All enter the same\n4 numbers, then JOIN", Vector2(-0.6, 0.5), 0.0024)
+	_status_label = _add_label("", Vector2(-0.6, -0.1), 0.0024)
 	_code_label = _add_label("", Vector2(0.6, 0.66), 0.005)
 	for i in 9:
 		var spot := Vector2(0.3 + 0.3 * (i % 3), 0.35 - 0.28 * floori(i / 3.0))
@@ -35,11 +32,7 @@ func set_status(text: String) -> void:
 
 
 func _press(button: String) -> void:
-	if button == "QUICK PLAY":
-		join_pressed.emit("")
-	elif button == "LEAVE ROOM":
-		leave_pressed.emit()
-	elif button == "CLEAR":
+	if button == "CLEAR":
 		_code = ""
 	elif button == "JOIN":
 		if _code.length() == CODE_LENGTH:
