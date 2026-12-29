@@ -3,10 +3,12 @@ config_version=5
 
 [application]
 
-config/name="Bloxro v16"
+config/name="Bloxro v17"
 run/main_scene="res://scenes/main.tscn"
-config/version="16"
-config/features=PackedStringArray("4.4", "GL Compatibility")
+config/version="17"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Bloxro"
+config/features=PackedStringArray("4.8", "GL Compatibility")
 
 [audio]
 

@@ -18,6 +18,9 @@ var _online_panel := OnlinePanel.new()
 var _settings := GameSettings.new()
 var _settings_panel := SettingsPanel.new()
 var _comfort_view := ComfortView.new()
+var _updater := Updater.new()
+var _update_panel := UpdatePanel.new()
+var _is_update_confirmed := false
 var _normal_light := 0.0
 var _voice: VoiceMeter
 var _dread := Dread.new()
@@ -74,6 +77,13 @@ func _load_game() -> void:
 	_settings.load_file()
 	add_child(_settings_panel)
 	_settings_panel.build(_level, _settings)
+	add_child(_update_panel)
+	_update_panel.build(_level)
+	add_child(_updater)
+	_updater.status_changed.connect(_update_panel.set_status)
+	_updater.installed.connect(_on_update_installed)
+	_update_panel.update_pressed.connect(_on_update_pressed)
+	_updater.check()
 	_loading.set_progress(0.3, "Failing the lights...")
 	await _wait(1.0)
 
@@ -179,9 +189,34 @@ func _poke_panels() -> void:
 	if _match.phase != BotMatch.Phase.LOBBY:
 		return
 	var hands: Array[Vector3] = [player.left.body.global_position, player.right.body.global_position]
-	if _online_panel.poke(hands) or _settings_panel.poke(hands):
+	if _online_panel.poke(hands) or _settings_panel.poke(hands) or _update_panel.poke(hands):
 		for is_left: bool in [true, false]:
 			_on_hand_touched(is_left, 0.6)
+
+
+## The first poke asks, in case it was an accident.
+func _on_update_pressed() -> void:
+	if not _updater.has_update():
+		_updater.check()
+	elif _is_update_confirmed:
+		_is_update_confirmed = false
+		_updater.update()
+	else:
+		_is_update_confirmed = true
+		_update_panel.set_status(
+			"Get version %d?\nThe game will close after.\nPoke again for yes" % _updater.newest
+		)
+
+
+## Half of the old version may still be waiting to load, so the game has to stop.
+func _on_update_installed(version: int) -> void:
+	_is_loaded = false
+	_match.process_mode = Node.PROCESS_MODE_DISABLED
+	_online.leave()
+	_loading.open("UPDATED", "Version %d is ready. Press Play again." % version)
+	_loading.set_progress(1.0, "Version %d is ready. Press Play again." % version)
+	await _wait(6.0)
+	get_tree().quit()
 
 
 func _on_settings_changed() -> void:

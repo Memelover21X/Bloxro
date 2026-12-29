@@ -1,7 +1,7 @@
 # Bloxro
 
 A VR game where legless players chase each other around a map, using their arms
-to run, climb and fight. This is a prototype, made in Godot 4.4+.
+to run, climb and fight. This is a prototype, made in Godot 4.8.
 You fight other players, or bots, while a brute hunts you all.
 
 ## Try it
@@ -147,6 +147,16 @@ how loud you are, and never records or sends anything. Set **My voice** to
 
 Select the root of `scenes/player.tscn` to change speeds, noise and grip time in
 the Inspector. The movement code is in `scripts/arm_player.gd`.
+
+## Updates
+
+The panel by the online buttons in the lobby says when there is a newer version. Poke
+**Update** twice to get it. The game then closes, and pressing Play in Godot starts the
+new version. This works on a PC and in the Quest's Godot app, but not in an exported app.
+
+It replaces the game's own files, so changes you have made to them are lost. Files you
+have added yourself are left alone. `files.txt` lists what belongs to the game, and is
+written by `tools/set_version.sh`.
 
 ## Versions
 
