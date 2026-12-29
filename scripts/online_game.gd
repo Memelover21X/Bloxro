@@ -19,6 +19,7 @@ const SILENCE_LIMIT := 10.0
 const TOUCH_DISTANCE := 3.0
 ## A little longer than a grab can last.
 const LONGEST_HOLD := 2.2
+const LONGEST_BRUTE_HOLD := 5.0
 
 var game: BotMatch
 var net := Net.new()
@@ -195,9 +196,9 @@ func _judge(from: int, message: Dictionary) -> void:
 	if target == null or target == guest or not target.alive or not guest.alive:
 		return
 	var push := NetPack.read_vector(message.get("v")).limit_length(12.0)
-	if kind == "launch" or kind == "throw":
+	if kind in ["launch", "throw", "rip"]:
 		_judge_release(guest, target, kind, push)
-	elif guest.global_position.distance_to(target.global_position) <= TOUCH_DISTANCE:
+	elif guest.global_position.distance_to(target.global_position) <= TOUCH_DISTANCE * guest.size:
 		_judge_touch(guest, target, kind, push, amount)
 
 
@@ -215,7 +216,10 @@ func _judge_scrap(guest: Puppet, message: Dictionary) -> void:
 func _judge_release(guest: Puppet, target: Node3D, kind: String, push: Vector3) -> void:
 	if not target.held or target.holder != guest:
 		return
-	if kind == "throw":
+	if kind == "rip":
+		if guest.is_brute:
+			target.rip(guest)
+	elif kind == "throw":
 		target.throw(push, guest)
 	else:
 		target.launch(push)
@@ -240,7 +244,8 @@ func _end_long_holds(delta: float) -> void:
 	for fighter in game.get_fighters():
 		if fighter.held and fighter.holder is Puppet:
 			_hold_times[fighter] = _hold_times.get(fighter, 0.0) + delta
-			if _hold_times[fighter] > LONGEST_HOLD:
+			var longest := LONGEST_BRUTE_HOLD if fighter.holder.is_brute else LONGEST_HOLD
+			if _hold_times[fighter] > longest:
 				fighter.let_go()
 		else:
 			_hold_times.erase(fighter)
@@ -263,6 +268,16 @@ func _on_asked(kind: String, target_id: int, push: Vector3, amount: int) -> void
 	net.send(Net.TO_HOST, message)
 
 
+func _take_hit(plates: int, push: Vector3) -> void:
+	var player := game.player
+	if player.is_brute:
+		player.feel_pain(plates)
+		return
+	player.hurt.emit()
+	player.launch(push)
+	player.show_wound(plates, push)
+
+
 ## On a guest: the host says that something happened to this player.
 func _happen_to_player(message: Dictionary) -> void:
 	var player := game.player
@@ -270,10 +285,10 @@ func _happen_to_player(message: Dictionary) -> void:
 	var amount := clampi(NetPack.read_int(message.get("n")), 0, Health.MAX_PLATES)
 	var by := game.get_fighter(NetPack.read_int(message.get("by")))
 	match str(message.get("k", "")):
+		"brute":
+			player.set_brute(amount == 1)
 		"hit":
-			player.hurt.emit()
-			player.launch(push)
-			player.show_wound(amount, push)
+			_take_hit(amount, push)
 		"wound":
 			player.show_wound(amount, push)
 		"shove":

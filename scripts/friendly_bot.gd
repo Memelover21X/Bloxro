@@ -15,7 +15,8 @@ const RUN_CHANCE := 0.7
 const ESCAPE_SECONDS := 9.0
 
 var player: ArmPlayer
-var brute: BruteBot
+## Whoever is the brute at the moment.
+var brute: Node3D
 ## Everyone it might fight, including itself.
 var rivals: Array = []
 var is_showdown := false

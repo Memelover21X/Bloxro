@@ -23,7 +23,7 @@ func _ready() -> void:
 	_share_fighters()
 	lobby.names = _names
 	lobby.clear_votes()
-	lobby.highlight(-1)
+	lobby.highlight(-1, -1)
 	player.revive(LOBBY_STARTS[1])
 
 
@@ -39,6 +39,7 @@ func tick(delta: float) -> void:
 	scrap.tick(delta, [])
 	_vote_time = maxf(_vote_time - delta, 0.0)
 	round_time += delta
+	_update_lock()
 	if phase != Phase.LOBBY or _is_vote_over:
 		return
 	for hand: ArmPlayer.Hand in [player.left, player.right]:
@@ -67,17 +68,28 @@ func apply(news: Dictionary) -> void:
 	_vote_time = NetPack.read_float(news.get("vt"), 0.0, 60.0)
 	is_over = bool(news.get("o", false))
 	_winner = _by_id.get(NetPack.read_int(news.get("w")))
-	_apply_votes(news.get("v", []))
+	lobby.set_votes(_read_votes(news.get("v")), _read_votes(news.get("mv")))
+	mode = clampi(NetPack.read_int(news.get("m")), 0, 1) as Mode
+	hunt.hunter = _by_id.get(NetPack.read_int(news.get("h")))
+	round_count = NetPack.read_int(news.get("rc"), ROUNDS)
 	scrap.apply(news.get("i"), _by_id)
 	var style := clampi(NetPack.read_int(news.get("s")), 0, MapStyles.ALL.size() - 1)
 	var vote_over := bool(news.get("vo", false))
 	if style != style_index or vote_over != _is_vote_over or not _has_news:
 		style_index = style
 		_is_vote_over = vote_over
-		lobby.highlight(style if vote_over else -1)
+		lobby.highlight(style if vote_over else -1, mode if vote_over else -1)
 		level.set_style(MapStyles.ALL[style])
 	_apply_phase(clampi(NetPack.read_int(news.get("p")), 0, 2) as Phase)
+	_apply_roles()
 	_has_news = true
+
+
+## This player's own role arrives as its own message.
+func _apply_roles() -> void:
+	for fighter in _fighters:
+		if fighter is Puppet:
+			fighter.set_brute(phase == Phase.PLAYING and fighter == hunt.hunter)
 
 
 func _apply_phase(new_phase: Phase) -> void:
@@ -130,6 +142,8 @@ func _apply_condition(entry: Array) -> void:
 
 func _apply_brute(data: Variant) -> void:
 	if not data is Array or data.size() != 4:
+		if brute != null:
+			brute.set_benched(true)
 		return
 	if brute == null:
 		brute = BrutePuppet.new()
@@ -138,19 +152,20 @@ func _apply_brute(data: Variant) -> void:
 		_ids[brute] = BRUTE_ID
 		brute.passed_on.connect(_on_puppet_passed_on.bind(brute))
 		_share_fighters()
+	brute.set_benched(false)
 	var state := clampi(NetPack.read_int(data[0]), 0, BruteBot.State.size() - 1)
 	var wake := NetPack.read_float(data[1], 0.0, 60.0)
 	brute.set_mood(state, wake, _by_id.get(NetPack.read_int(data[2])))
 	brute.set_pose(data[3])
 
 
-func _apply_votes(votes: Variant) -> void:
+func _read_votes(votes: Variant) -> Dictionary:
 	var by_fighter := {}
 	if votes is Array:
 		for vote: Variant in votes:
 			if vote is Array and vote.size() == 2 and _by_id.has(NetPack.read_int(vote[0])):
 				by_fighter[_by_id[NetPack.read_int(vote[0])]] = NetPack.read_int(vote[1])
-	lobby.set_votes(by_fighter)
+	return by_fighter
 
 
 func _on_puppet_passed_on(

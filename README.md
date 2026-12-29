@@ -68,6 +68,22 @@ vote too. For now the three maps share one layout and differ only in lighting an
 fog. They are listed in `scripts/map_styles.gd`. After five rounds, everyone goes
 back to the lobby.
 
+## Game modes
+
+Two more boards in the lobby choose how to play. If the votes are equal, it is the
+usual mode. The bots don't vote on this.
+
+- **Last one alive** is the usual five rounds, described below.
+- **Be the brute** gives each player a turn as the brute, hunting everyone else for
+  2 minutes. The others get 10 seconds to hide first. With one or two players, everyone
+  gets two turns. A player alone takes turns with the computer's brute.
+
+The brute is twice the size, 20% faster and has longer arms, but it can't fit through
+small gaps. It can punch, and grab with either hand. To tear someone apart, grab them
+with one hand, grab them with the other too, and pull. Shaking still breaks free, and
+enough punches stun it. Each catch scores 1, catching everyone scores 3 more, and
+surviving scores 2. The rules are in `scripts/hunt.gd`.
+
 ## Playing online
 
 Use the panel on the left wall of the lobby. **Quick play** joins anyone who is
@@ -144,5 +160,6 @@ list and in the game. Set it with `tools/set_version.sh <number>`.
     godot --headless --path . res://tests/test_bots.tscn
     godot --headless --path . res://tests/test_fighting.tscn
     godot --headless --path . res://tests/test_scrap.tscn
+    godot --headless --path . res://tests/test_hunt.tscn
 
 .

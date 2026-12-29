@@ -102,11 +102,20 @@ static func add_effects(
 ## Starts again from its lair, at the beginning of a round.
 func go_to_sleep(at: Vector3) -> void:
 	revive(at)
+	visible = true
 	yaw = -PI * 0.75
 	target = null
 	_ignored.clear()
 	_pain = 0.0
 	_enter(State.ASLEEP)
+
+
+## Out of the game, while a player is the brute.
+func bench() -> void:
+	alive = false
+	paused = true
+	visible = false
+	target = null
 
 
 ## Drops someone who has left the game.

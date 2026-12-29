@@ -121,6 +121,13 @@ func shove(push: Vector3, attacker: Node3D) -> void:
 	_dazed_time = 0.8
 
 
+## Torn in two by the brute.
+func rip(attacker: Node3D) -> void:
+	if alive and health.safe_time <= 0.0:
+		remember_attacker(attacker)
+		tear_apart()
+
+
 ## Sent flying by someone's grip. It will hurt if this ends against something.
 func throw(push: Vector3, attacker: Node3D) -> void:
 	remember_attacker(attacker)

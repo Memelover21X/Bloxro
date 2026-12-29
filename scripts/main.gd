@@ -215,7 +215,8 @@ func _on_travelling(style: Dictionary) -> void:
 func _update_reflection() -> void:
 	var head := player.get_head()
 	var gap := head.origin.x - GreyboxLevel.MIRROR_X
-	_reflection.visible = player.alive and gap > 0.0 and gap < 5.0 and absf(head.origin.z - 4.0) < 2.5
+	var is_near := gap > 0.0 and gap < 5.0 and absf(head.origin.z - 4.0) < 2.5
+	_reflection.visible = is_near and player.alive and not player.is_brute
 	if not _reflection.visible:
 		return
 	var flip := Vector3(-1, 1, 1)
@@ -260,10 +261,10 @@ func _check_buttons() -> void:
 
 
 func _get_brute_distance() -> float:
-	var brute := _match.brute
-	if brute == null or not brute.is_dangerous() or not player.alive:
+	var monster := _match.get_monster()
+	if monster == null or not monster.is_dangerous() or not player.alive:
 		return INF
-	return player.global_position.distance_to(brute.global_position)
+	return player.global_position.distance_to(monster.global_position)
 
 
 ## Run physics once per displayed frame, so hands don't stutter in the headset.
@@ -274,6 +275,8 @@ func _on_session_begun() -> void:
 
 
 func _on_hand_touched(is_left: bool, strength: float) -> void:
+	if player.is_brute and strength > 0.5:
+		_dread.stomp(player.global_position + Vector3.DOWN * 1.4)
 	if _use_xr:
 		var controller := left_controller if is_left else right_controller
 		controller.trigger_haptic_pulse("haptic", 0.0, strength, 0.04, 0.0)
