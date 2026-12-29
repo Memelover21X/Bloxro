@@ -15,6 +15,9 @@ func _ready() -> void:
 	player.is_guest = true
 	player.health.can_heal = false
 	player.fell.connect(_on_player_fell)
+	scrap.is_guest = true
+	_add_scrap()
+	scrap.asked.connect(_on_scrap_asked)
 	_dress_player(player_id)
 	_add_fighter(player, player_id)
 	_share_fighters()
@@ -33,6 +36,7 @@ func shut_down() -> void:
 
 ## Only keeps the clocks running between messages.
 func tick(delta: float) -> void:
+	scrap.tick(delta, [])
 	_vote_time = maxf(_vote_time - delta, 0.0)
 	round_time += delta
 	if phase != Phase.LOBBY or _is_vote_over:
@@ -64,6 +68,7 @@ func apply(news: Dictionary) -> void:
 	is_over = bool(news.get("o", false))
 	_winner = _by_id.get(NetPack.read_int(news.get("w")))
 	_apply_votes(news.get("v", []))
+	scrap.apply(news.get("i"), _by_id)
 	var style := clampi(NetPack.read_int(news.get("s")), 0, MapStyles.ALL.size() - 1)
 	var vote_over := bool(news.get("vo", false))
 	if style != style_index or vote_over != _is_vote_over or not _has_news:
@@ -152,6 +157,10 @@ func _on_puppet_passed_on(
 	kind: String, push: Vector3, amount: int, _by: Node3D, puppet: Node3D
 ) -> void:
 	asked.emit(kind, _ids[puppet], push, amount)
+
+
+func _on_scrap_asked(kind: String, item_id: int, push: Vector3, hand: int) -> void:
+	asked.emit(kind, item_id, push, hand)
 
 
 func _on_player_fell(plates: int) -> void:

@@ -13,6 +13,7 @@ signal passed_on(kind: String, push: Vector3, amount: int, by: Node3D)
 ## How quickly the body catches up with the latest news.
 const SMOOTHING := 16.0
 const SNAP_DISTANCE := 4.0
+const LONGEST_ARM := 2.1
 ## How long a guest trusts its own grab before hearing back from the host.
 const TRUST_SECONDS := 0.6
 
@@ -77,8 +78,8 @@ func set_pose(data: Variant) -> void:
 	if not NetPack.is_pose(data):
 		return
 	_head = NetPack.read_head(data)
-	_left = NetPack.read_hand(data, 7, 1.8 * size)
-	_right = NetPack.read_hand(data, 10, 1.8 * size)
+	_left = NetPack.read_hand(data, 7, LONGEST_ARM * size)
+	_right = NetPack.read_hand(data, 10, LONGEST_ARM * size)
 	if not _has_pose:
 		_has_pose = true
 		global_position = _head.origin

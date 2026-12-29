@@ -1,0 +1,94 @@
+class_name PokePanel
+extends Node3D
+## A panel of buttons on a side wall of the lobby. Poke them with either hand.
+
+const DEPTH := 0.2
+const POKE_DISTANCE := 0.11
+## A hand must move this far away before it can press again.
+const RELEASE_DISTANCE := 0.22
+
+## The middle of the panel's front.
+var front := Vector3.ZERO
+## 1 for the left wall, facing right. -1 for the right wall.
+var facing := 1.0
+
+var _buttons: Array[Dictionary] = []
+var _is_ready_to_press := true
+
+
+## Subclasses add their own buttons after this.
+func build_wall(level: GreyboxLevel, size: Vector2) -> void:
+	var middle := front + Vector3(-DEPTH * 0.5 * facing, -size.y * 0.5, 0)
+	level.add_box(middle, Vector3(DEPTH, size.y, size.x))
+
+
+## Presses whatever these hands are touching. Returns true if something was.
+func poke(hands: Array[Vector3]) -> bool:
+	var closest := INF
+	for hand in hands:
+		var pressed := _find_button(hand)
+		if pressed != "":
+			if _is_ready_to_press:
+				_is_ready_to_press = false
+				_press(pressed)
+				return true
+			return false
+		closest = minf(closest, absf(hand.x - front.x))
+	if closest > RELEASE_DISTANCE:
+		_is_ready_to_press = true
+	return false
+
+
+## For subclasses to act on.
+func _press(_button: String) -> void:
+	pass
+
+
+func _find_button(hand: Vector3) -> String:
+	if absf(hand.x - front.x) > POKE_DISTANCE:
+		return ""
+	for button in _buttons:
+		var gap: Vector2 = _flatten(hand) - button["at"]
+		if absf(gap.x) < button["size"].x * 0.5 and absf(gap.y) < button["size"].y * 0.5:
+			return button["name"]
+	return ""
+
+
+## Panel positions run right and up, as seen by someone facing it.
+func _flatten(point: Vector3) -> Vector2:
+	return Vector2((front.z - point.z) * facing, point.y - front.y)
+
+
+func _raise(at: Vector2, height: float) -> Vector3:
+	return front + Vector3(height * facing, at.y, -at.x * facing)
+
+
+## `text` is what it says, if that isn't its name.
+func _add_button(button_name: String, at: Vector2, size: Vector2, text := "") -> void:
+	_buttons.append({"name": button_name, "at": at, "size": size})
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.3, 0.05, 0.04)
+	material.emission_enabled = true
+	material.emission = Color(0.5, 0.05, 0.03)
+	material.emission_energy_multiplier = 0.4
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.02, size.y, size.x)
+	var face := MeshInstance3D.new()
+	face.mesh = mesh
+	face.material_override = material
+	face.position = _raise(at, 0.005)
+	add_child(face)
+	var words := button_name if text == "" else text
+	_add_label(words, at, 0.0022 if words.length() > 1 else 0.0035)
+
+
+func _add_label(text: String, at: Vector2, pixel_size: float) -> Label3D:
+	var label := Label3D.new()
+	label.text = text
+	label.position = _raise(at, 0.03)
+	label.rotation.y = PI / 2.0 * facing
+	label.pixel_size = pixel_size
+	label.font_size = 48
+	label.outline_size = 8
+	add_child(label)
+	return label

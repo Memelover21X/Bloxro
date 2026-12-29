@@ -20,6 +20,8 @@ You fight other players, or bots, while a brute hunts you all.
 | Punch | Swing with grip held | - |
 | Shove | Swing with an open hand | - |
 | Grab someone | Touch them, then squeeze grip | - |
+| Pick up a bottle or can | Touch it, then hold grip | Reach for it, then hold Shift |
+| Throw | Swing and let go of grip | Let go of Shift while reaching |
 | Headlamp | A button | F |
 | Turn | Right thumbstick | Mouse |
 | End the vote, restart, or next round when dead | B button | R |
@@ -96,6 +98,19 @@ A match is five rounds. The last one alive wins 3 points, and each kill is worth
   at random until one is left.
 - Dead players become ghosts who can move around and watch.
 
+## Throwing things
+
+Bottles and cans lie around the map, and glow faintly. Throw one hard and the brute
+goes to look at the noise, unless it can tell where its target is. Bottles smash, and
+come back after 15 seconds. Cans can be used again. Hitting someone knocks them back
+without hurting them, and hitting the brute makes it come for you.
+
+## Settings
+
+The panel on the right wall of the lobby changes turning, arm length, brightness,
+whether the brute can hear your voice, and how much the edges of the view darken when
+you move fast. Choices are saved. They are listed in `scripts/game_settings.gd`.
+
 ## The brute
 
 It sleeps for 20 seconds, then prowls the map listening for you and the friendly
@@ -108,13 +123,13 @@ can't fit through tunnels, crawl holes or the wall-jump corridor. If it grabs yo
 shake your hands to break free.
 
 The game asks to use the microphone so that the brute can hear you. It only checks
-how loud you are, and never records or sends anything. On the root of
-`scenes/main.tscn` you can turn off `Brute Hears Voice` or `Brute Enabled`. The
-brute's senses and timings are at the top of `scripts/brute_bot.gd`.
+how loud you are, and never records or sends anything. Set **My voice** to
+**Ignored** in the lobby to turn it off. To practise without the brute, turn off
+`Brute Enabled` on the root of `scenes/main.tscn`. The brute's senses and timings are at the top of `scripts/brute_bot.gd`.
 
 ## Tuning
 
-Select the root of `scenes/player.tscn` to change speeds, `Arm Scale` and grip time in
+Select the root of `scenes/player.tscn` to change speeds, noise and grip time in
 the Inspector. The movement code is in `scripts/arm_player.gd`.
 
 ## Versions
@@ -128,5 +143,6 @@ list and in the game. Set it with `tools/set_version.sh <number>`.
     godot --headless --path . res://tests/test_movement.tscn
     godot --headless --path . res://tests/test_bots.tscn
     godot --headless --path . res://tests/test_fighting.tscn
+    godot --headless --path . res://tests/test_scrap.tscn
 
 .

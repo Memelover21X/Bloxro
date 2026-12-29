@@ -77,6 +77,8 @@ var is_over := false
 ## Points in this match, for the player and each friendly bot.
 var scores := {}
 
+var scrap := ScrapPile.new()
+
 var _names := {}
 var _ids := {}
 var _by_id := {}
@@ -104,6 +106,7 @@ func _ready() -> void:
 		add_child(lobby)
 		lobby.build(level)
 	lobby.names = _names
+	_add_scrap()
 	_dress_player(HOST_ID)
 	_humans.append(player)
 	_add_fighter(player, HOST_ID)
@@ -119,10 +122,24 @@ func _ready() -> void:
 	open_lobby()
 
 
+func _add_scrap() -> void:
+	scrap.level = level
+	scrap.crashed.connect(_on_scrap_crashed)
+	add_child(scrap)
+	player.scrap = scrap
+
+
+func _on_scrap_crashed(at: Vector3, loudness: float) -> void:
+	if brute != null:
+		brute.hear(at, loudness)
+
+
 ## Lets go of the player, before this match is thrown away.
 func shut_down() -> void:
 	player.fists.release(Vector3.ZERO)
 	player.fists.rivals = []
+	scrap.drop_all(player)
+	player.scrap = null
 	player.let_go()
 	player.died.disconnect(_on_died.bind(player))
 	lobby.clear_votes()
@@ -133,6 +150,7 @@ func _physics_process(delta: float) -> void:
 
 
 func tick(delta: float) -> void:
+	scrap.tick(delta, player.fists.rivals)
 	if phase == Phase.LOBBY:
 		_run_vote(delta)
 		return
@@ -191,6 +209,7 @@ func start_round() -> void:
 	is_over = false
 	round_time = 0.0
 	_sudden_death_at = SUDDEN_DEATH_TIME
+	scrap.reset()
 	for i in _humans.size():
 		_humans[i].revive(player_start if i == 0 else HUMAN_STARTS[i % HUMAN_STARTS.size()])
 	for i in friends.size():
@@ -259,6 +278,7 @@ func remove_fighter(id: int) -> void:
 	var fighter: Node3D = _by_id.get(id)
 	if fighter == null or fighter == player:
 		return
+	scrap.drop_all(fighter)
 	if player.fists.holding == fighter:
 		player.fists.release(Vector3.ZERO)
 	for other in _fighters:
@@ -322,6 +342,7 @@ func encode() -> Dictionary:
 		"w": _ids.get(_winner, 0),
 		"v": votes,
 		"f": entries,
+		"i": scrap.encode(_ids),
 	}
 	if brute != null:
 		news["b"] = [

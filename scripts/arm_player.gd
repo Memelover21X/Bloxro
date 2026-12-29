@@ -73,6 +73,9 @@ class Hand:
 	var side := 1.0
 	var local := Vector3.ZERO
 	var wants_grip := false
+	var was_closed := false
+	## The number of the item in this hand, or -1.
+	var item := -1
 	## Velocity compared with the body, smoothed a little.
 	var motion := Vector3.ZERO
 	var gripping := false
@@ -99,6 +102,8 @@ var held := false
 var holder: Node3D = null
 var size := 1.0
 var fists := Fists.new(self)
+## The things lying around that can be picked up, if there are any.
+var scrap: ScrapPile = null
 var hold_point := Vector3.ZERO
 ## How close the player is to breaking free, from 0 to 1.
 var struggle := 0.0
@@ -288,6 +293,7 @@ func grab(by: Node3D) -> void:
 	holder = by
 	health.blame(by)
 	fists.release(Vector3.ZERO)
+	_drop_scrap()
 	hold_point = global_position
 	struggle = 0.0
 	hurt.emit()
@@ -310,6 +316,7 @@ func launch(push: Vector3) -> void:
 ## After this the player is a ghost: free to move and watch, but not to touch.
 func tear_apart() -> void:
 	fists.release(Vector3.ZERO)
+	_drop_scrap()
 	alive = false
 	held = false
 	velocity = Vector3.ZERO
@@ -421,10 +428,39 @@ func _use_fists(delta: float) -> void:
 	fists.tick(delta)
 	for i in _hands.size():
 		var hand := _hands[i]
-		if hand.gripping:
+		if hand.gripping or _use_scrap(hand, i):
 			continue
 		if fists.use_hand(i, hand.body.global_position, hand.motion, hand.wants_grip):
 			struck.emit(i == 0)
+
+
+## Picks up and throws things. Returns true if that keeps the hand busy.
+func _use_scrap(hand: Hand, index: int) -> bool:
+	var just_closed := hand.wants_grip and not hand.was_closed
+	hand.was_closed = hand.wants_grip
+	if scrap == null:
+		return false
+	hand.item = scrap.find_held(self, index)
+	if hand.item >= 0:
+		if not hand.wants_grip:
+			scrap.toss(hand.item, self, hand.motion * ScrapPile.THROW_BOOST + velocity)
+			hand.item = -1
+		return true
+	if just_closed:
+		var near := scrap.find_near(hand.body.global_position)
+		if near >= 0 and scrap.pick(near, self, index):
+			hand.item = near
+			struck.emit(index == 0)
+			return true
+	return false
+
+
+## Drops everything, when dying or being grabbed.
+func _drop_scrap() -> void:
+	for hand in _hands:
+		hand.item = -1
+	if scrap != null:
+		scrap.drop_all(self)
 
 
 func _setup_hand(hand: Hand, body: CharacterBody3D, side: float) -> void:
@@ -457,7 +493,8 @@ func _update_hand(hand: Hand, head_position: Vector3, delta: float) -> void:
 			# Surfaces can let a pressed hand slide. See level.gd.
 			var slip: float = hit.get_collider().get_meta("slip", 0.03)
 			hand.body.move_and_collide(hit.get_remainder().slide(hit.get_normal()) * slip)
-		if hand.wants_grip and not exhausted and fists.holding == null and _can_grab(hand):
+		if hand.wants_grip and not exhausted and fists.holding == null and hand.item < 0 \
+				and _can_grab(hand):
 			hand.gripping = true
 
 	if hand.gripping:

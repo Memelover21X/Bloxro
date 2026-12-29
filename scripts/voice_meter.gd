@@ -36,6 +36,8 @@ func get_loudness() -> float:
 
 
 func _add_bus(bus_name: String, send_to: String) -> void:
+	if AudioServer.get_bus_index(bus_name) >= 0:
+		return  # Still there from last time.
 	var index := AudioServer.bus_count
 	AudioServer.add_bus(index)
 	AudioServer.set_bus_name(index, bus_name)

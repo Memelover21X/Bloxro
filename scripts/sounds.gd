@@ -5,6 +5,8 @@ extends RefCounted
 const RATE := 22050
 
 static var _splatter: AudioStreamWAV = null
+static var _shatter: AudioStreamWAV = null
+static var _clang: AudioStreamWAV = null
 
 
 ## A low, rough growl.
@@ -47,6 +49,31 @@ static func splatter() -> AudioStreamWAV:
 		samples.append((smooth * exp(-time * 11.0) * gurgle * 1.6 + thump * 0.6) * 0.8)
 	_splatter = _to_stream(samples)
 	return _splatter
+
+
+## Breaking glass: a crack, then a tinkle.
+static func shatter() -> AudioStreamWAV:
+	if _shatter == null:
+		_shatter = _ring([2350.0, 3120.0, 4270.0, 5380.0], 9.0, 0.5)
+	return _shatter
+
+
+## An empty can hitting something.
+static func clang() -> AudioStreamWAV:
+	if _clang == null:
+		_clang = _ring([410.0, 1130.0, 1870.0, 2690.0], 7.0, 0.25)
+	return _clang
+
+
+static func _ring(notes: Array[float], fade: float, crackle: float) -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	for i in int(RATE * 0.5):
+		var time := float(i) / RATE
+		var total := randf_range(-1.0, 1.0) * crackle * exp(-time * 28.0) * 2.0
+		for n in notes.size():
+			total += sin(TAU * notes[n] * time) * exp(-time * (fade + n * 3.0)) * 0.22
+		samples.append(total * 0.8)
+	return _to_stream(samples)
 
 
 ## Two soft beats.

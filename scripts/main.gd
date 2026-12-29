@@ -5,8 +5,6 @@ const SPAWN := Vector3(0, 1.0, 4)
 
 ## Turn this off to practise moving without being hunted.
 @export var brute_enabled := true
-## Lets the brute hear the player's real voice through the microphone.
-@export var brute_hears_voice := true
 
 var _xr: XRInterface
 var _use_xr := false
@@ -17,6 +15,10 @@ var _lobby := Lobby.new()
 var _level: GreyboxLevel
 var _online := OnlineGame.new()
 var _online_panel := OnlinePanel.new()
+var _settings := GameSettings.new()
+var _settings_panel := SettingsPanel.new()
+var _comfort_view := ComfortView.new()
+var _normal_light := 0.0
 var _voice: VoiceMeter
 var _dread := Dread.new()
 var _blood_view := BloodView.new()
@@ -69,6 +71,9 @@ func _load_game() -> void:
 	_lobby.build(_level)
 	add_child(_online_panel)
 	_online_panel.build(_level)
+	_settings.load_file()
+	add_child(_settings_panel)
+	_settings_panel.build(_level, _settings)
 	_loading.set_progress(0.3, "Failing the lights...")
 	await _wait(1.0)
 
@@ -85,6 +90,7 @@ func _load_game() -> void:
 	player.struck.connect(_on_player_struck)
 	player.wounded.connect(_on_player_wounded)
 	camera.add_child(_blood_view)
+	camera.add_child(_comfort_view)
 	add_child(_reflection)
 	_reflection.set_hand_materials(player.left.material, player.right.material)
 	_start_match(0)
@@ -92,9 +98,9 @@ func _load_game() -> void:
 	_loading.set_progress(0.8, "Feeding the brute...")
 	await _wait(1.0)
 
-	if brute_enabled and brute_hears_voice:
-		_voice = VoiceMeter.new()
-		add_child(_voice)
+	_normal_light = environment.ambient_light_energy
+	_settings.changed.connect(_on_settings_changed)
+	_apply_settings()
 	_loading.set_progress(1.0, "It knows you're here.")
 	await _wait(1.6)
 	_match.process_mode = Node.PROCESS_MODE_INHERIT
@@ -161,20 +167,40 @@ func _physics_process(delta: float) -> void:
 		player.make_noise(_voice.get_loudness() * player.max_noise)
 	if player.global_position.y < -5.0:
 		player.teleport(_match.get_safe_place())
-	_poke_online_panel()
+	_comfort_view.tick(delta, player.get_travel_speed())
+	_poke_panels()
 	_check_buttons()
 	_dread.tick(delta, player.global_position, _get_brute_distance())
 	_update_reflection()
 	_update_labels()
 
 
-func _poke_online_panel() -> void:
+func _poke_panels() -> void:
 	if _match.phase != BotMatch.Phase.LOBBY:
 		return
 	var hands: Array[Vector3] = [player.left.body.global_position, player.right.body.global_position]
-	if _online_panel.poke(hands):
+	if _online_panel.poke(hands) or _settings_panel.poke(hands):
 		for is_left: bool in [true, false]:
 			_on_hand_touched(is_left, 0.6)
+
+
+func _on_settings_changed() -> void:
+	_settings.save_file()
+	_apply_settings()
+
+
+func _apply_settings() -> void:
+	_settings.apply_to_player(player)
+	_comfort_view.strength = _settings.get_comfort()
+	environment.ambient_light_energy = _normal_light * _settings.get_light()
+	# The microphone is only opened if the player wants to be heard.
+	var is_heard := brute_enabled and _settings.get_index("voice") == 1
+	if is_heard and _voice == null:
+		_voice = VoiceMeter.new()
+		add_child(_voice)
+	elif not is_heard and _voice != null:
+		_voice.queue_free()
+		_voice = null
 
 
 ## Hides the move from the lobby to the map behind the loading screen.

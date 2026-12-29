@@ -185,6 +185,9 @@ func _judge(from: int, message: Dictionary) -> void:
 	if kind == "vote":
 		game.take_vote(guest, amount)
 		return
+	if kind == "pick" or kind == "toss":
+		_judge_scrap(guest, message)
+		return
 	if kind == "fell":
 		guest.take_fall(clampi(amount, 1, 2))
 		return
@@ -196,6 +199,17 @@ func _judge(from: int, message: Dictionary) -> void:
 		_judge_release(guest, target, kind, push)
 	elif guest.global_position.distance_to(target.global_position) <= TOUCH_DISTANCE:
 		_judge_touch(guest, target, kind, push, amount)
+
+
+func _judge_scrap(guest: Puppet, message: Dictionary) -> void:
+	var id := NetPack.read_int(message.get("to"), -1)
+	var hand := clampi(NetPack.read_int(message.get("n")), 0, 1)
+	if id < 0 or id >= game.scrap.items.size() or not guest.alive:
+		return
+	if str(message.get("k")) == "toss":
+		game.scrap.toss(id, guest, NetPack.read_vector(message.get("v")))
+	elif guest.global_position.distance_to(game.scrap.items[id].global_position) < TOUCH_DISTANCE:
+		game.scrap.pick(id, guest, hand)
 
 
 func _judge_release(guest: Puppet, target: Node3D, kind: String, push: Vector3) -> void:
