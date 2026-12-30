@@ -107,7 +107,7 @@ func _load_game() -> void:
 	for i in BloodArt.COUNT:
 		BloodArt.prepare_next()
 		await _wait(0.1)
-	_loading.set_progress(0.55, "Waking the machines...")
+	_loading.set_progress(0.55, "Waking the others...")
 	await _wait(1.0)
 
 	player.hand_touched.connect(_on_hand_touched)
@@ -407,7 +407,7 @@ func _update_reflection() -> void:
 		return
 	var flip := Vector3(-1, 1, 1)
 	var facing := Basis.looking_at(-head.basis.z * flip, head.basis.y * flip)
-	_reflection.set_plates(player.health.plates)
+	_reflection.show_wounds(player.health.life)
 	# A reflection's left hand is the player's right hand.
 	_reflection.pose(
 		Transform3D(facing, _mirrored(head.origin)),
@@ -474,8 +474,8 @@ func _on_player_hurt() -> void:
 			controller.trigger_haptic_pulse("haptic", 0.0, 1.0, 0.25, 0.0)
 
 
-func _on_player_wounded(plates: int) -> void:
-	_blood_view.splash(1.0 if player.health.plates <= 0 else 0.35 + 0.25 * plates)
+func _on_player_wounded(life: int) -> void:
+	_blood_view.splash(1.0 if player.health.life <= 0 else 0.35 + 0.25 * life)
 
 
 func _on_player_struck(is_left: bool) -> void:
@@ -503,14 +503,14 @@ func _pulse_failing_grip() -> void:
 func _update_labels() -> void:
 	var layout := (
 		"Bloxro v%s\n%.1f m/s\nheight %.1f m\ngrip %d%%"
-		+ "\narmour %d\nnoise %d m\nround %d, score %d"
+		+ "\nhealth %d\nnoise %d m\nround %d, score %d"
 	)
 	var stats := layout % [
 		ProjectSettings.get_setting("application/config/version", "?"),
 		player.get_travel_speed(),
 		player.global_position.y,
 		roundi(player.grip_left * 100.0),
-		player.health.plates,
+		player.health.life,
 		roundi(player.noise),
 		_match.round_number,
 		_match.scores.get(player, 0),

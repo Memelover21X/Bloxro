@@ -1,7 +1,7 @@
 class_name Fists
 extends RefCounted
 ## What a player's hands can do to other characters:
-## - swing a closed fist to punch, which breaks armour plates
+## - swing a closed fist to punch, which opens wounds
 ## - swing an open hand to shove, which only knocks people back
 ## - close a hand on someone to grab them, for a moment
 ##

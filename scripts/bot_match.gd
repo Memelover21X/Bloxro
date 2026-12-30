@@ -23,7 +23,7 @@ const KILL_POINTS := 1
 const WIN_POINTS := 3
 ## When healing stops and the bots turn on everyone.
 const SHOWDOWN_TIME := 25.0
-## When a random survivor starts losing a plate every few seconds.
+## When a random survivor starts losing life every few seconds.
 const SUDDEN_DEATH_TIME := 45.0
 ## Sudden death comes this soon after the last player dies, so nobody waits long.
 const GHOST_WAIT := 6.0
@@ -84,7 +84,7 @@ var _fighters: Array = []
 var _humans: Array = []
 var _sudden_death_at := SUDDEN_DEATH_TIME
 var _break_time := 0.0
-## How long until sudden death takes the next plate.
+## How long until sudden death hurts someone next.
 var _zap_time := 0.0
 var _vote_time := 0.0
 var _hub_time := 0.0
@@ -426,7 +426,7 @@ func encode() -> Dictionary:
 		entries.append([
 			_ids[fighter],
 			scores[fighter],
-			fighter.health.plates,
+			fighter.health.life,
 			flags,
 			_ids.get(fighter.holder, 0) if fighter.held else 0,
 			0 if fighter is Puppet else NetPack.pack_pose(fighter.avatar),
@@ -652,14 +652,14 @@ func _start_showdown() -> void:
 		friend.is_showdown = true
 
 
-## Spreads out the plates that are left, so that the round ends on time.
+## Spreads out the life that is left, so that the round ends on time.
 func _get_zap_gap() -> float:
-	var plates := 0
+	var total := 0
 	for fighter in _fighters:
 		if fighter.alive:
-			plates += fighter.health.plates
+			total += fighter.health.life
 	var time_left := maxf(ROUND_SECONDS - round_time, 0.0)
-	return clampf(time_left / maxi(plates, 1), 0.2, 3.0)
+	return clampf(time_left / maxi(total, 1), 0.2, 3.0)
 
 
 ## One at a time, so that somebody is always left to win.
@@ -668,7 +668,7 @@ func _zap_someone() -> void:
 	if survivors.is_empty():
 		return
 	var victim: Node3D = survivors.pick_random()
-	victim.lose_plate()
+	victim.lose_life()
 
 
 func _check_for_winner() -> void:

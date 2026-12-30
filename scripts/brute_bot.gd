@@ -126,10 +126,10 @@ func forget(someone: Node3D) -> void:
 
 
 ## Punches can't wound it, but enough of them stun it. Head punches count double.
-func hit(plates: int, _push: Vector3, attacker: Node3D) -> void:
+func hit(life: int, _push: Vector3, attacker: Node3D) -> void:
 	if state == State.STUNNED:
 		return
-	_pain += plates
+	_pain += life
 	_growl.play()
 	if _pain >= PAIN_LIMIT:
 		_pain = 0.0
@@ -356,7 +356,7 @@ func _hold(delta: float) -> void:
 		target.health.safe_time = STUNNED_SECONDS
 		_enter(State.STUNNED)
 	elif _state_time >= HOLD_SECONDS:
-		if target.health.plates <= 1 or randf() < 0.35:
+		if target.health.life <= 1 or randf() < 0.35:
 			_enter(State.RIP)
 		else:
 			_throw()

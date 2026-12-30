@@ -127,16 +127,16 @@ func _apply_condition(entry: Array) -> void:
 	var fighter: Node3D = _by_id.get(NetPack.read_int(entry[0]))
 	if fighter == null:
 		return
-	var plates := clampi(NetPack.read_int(entry[2]), 0, Health.MAX_PLATES)
+	var life := clampi(NetPack.read_int(entry[2]), 0, Health.MAX_LIFE)
 	var flags := NetPack.read_int(entry[3])
 	fighter.hold_point = NetPack.read_vector(entry[6], fighter.hold_point)
 	if fighter == player:
 		# Being hurt, held or revived arrives as its own message.
-		player.health.plates = plates
+		player.health.life = life
 		player.health.safe_time = 0.5 if flags & FLAG_SAFE else 0.0
 		return
 	var held_by: Node3D = _by_id.get(NetPack.read_int(entry[4]))
-	fighter.set_condition(plates, bool(flags & FLAG_ALIVE), bool(flags & FLAG_SAFE), held_by)
+	fighter.set_condition(life, bool(flags & FLAG_ALIVE), bool(flags & FLAG_SAFE), held_by)
 	fighter.set_pose(entry[5])
 	if fighter.set_look(entry[7]):
 		refresh_names()
@@ -180,8 +180,8 @@ func _on_scrap_asked(kind: String, item_id: int, push: Vector3, hand: int) -> vo
 	asked.emit(kind, item_id, push, hand)
 
 
-func _on_player_fell(plates: int) -> void:
-	asked.emit("fell", player_id, Vector3.ZERO, plates)
+func _on_player_fell(life: int) -> void:
+	asked.emit("fell", player_id, Vector3.ZERO, life)
 
 
 func _get_ghost_message() -> String:

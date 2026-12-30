@@ -88,7 +88,7 @@ func _test_hitting_someone() -> void:
 	victim.health.safe_time = 0.0
 	_throw()
 	_fly(1.0)
-	_check("hitting someone doesn't hurt them", victim.health.plates == 3)
+	_check("hitting someone doesn't hurt them", victim.health.life == 3)
 	_check("but knocks them back", victim.velocity.length() > 1.0)
 
 

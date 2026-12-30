@@ -57,7 +57,7 @@ func _physics_process(delta: float) -> void:
 func tick(delta: float) -> void:
 	health.tick(delta)
 	_trust_time -= delta
-	avatar.set_plates(health.plates)
+	avatar.show_wounds(health.life)
 	avatar.visible = alive and _has_pose
 	if not _has_pose:
 		return
@@ -140,13 +140,13 @@ func set_pose(data: Variant) -> void:
 
 
 ## On a guest: takes the host's word on how this character is doing.
-func set_condition(plates: int, is_alive: bool, is_safe: bool, held_by: Node3D) -> void:
+func set_condition(life: int, is_alive: bool, is_safe: bool, held_by: Node3D) -> void:
 	if alive and not is_alive:
 		Debris.burst(get_parent(), global_position, avatar.fur)
-	elif is_alive and plates < health.plates:
-		Debris.spray(get_parent(), global_position + Vector3.DOWN * 0.3, Vector3.UP, 8)
+	elif is_alive and life < health.life:
+		Debris.spray(get_parent(), global_position + Vector3.DOWN * 0.3, Vector3.UP, 16)
 	alive = is_alive
-	health.plates = plates
+	health.life = life
 	health.can_heal = false
 	health.safe_time = 0.5 if is_safe else 0.0
 	if _trust_time <= 0.0 or held_by != null:
@@ -154,14 +154,14 @@ func set_condition(plates: int, is_alive: bool, is_safe: bool, held_by: Node3D) 
 		holder = held_by
 
 
-func hit(plates: int, push: Vector3, attacker: Node3D) -> void:
+func hit(life: int, push: Vector3, attacker: Node3D) -> void:
 	if not _can_be_touched():
 		return
-	passed_on.emit("hit", push, plates, attacker)
+	passed_on.emit("hit", push, life, attacker)
 	if is_on_host and not is_brute:
 		health.blame(attacker)
 		held = false
-		_lose(plates, push)
+		_lose(life, push)
 
 
 func shove(push: Vector3, attacker: Node3D) -> void:
@@ -210,16 +210,16 @@ func launch(push: Vector3) -> void:
 	passed_on.emit("launch", push, 0, null)
 
 
-func lose_plate() -> void:
+func lose_life() -> void:
 	take_fall(1)
 
 
 ## The owner landed badly.
-func take_fall(plates: int) -> void:
+func take_fall(life: int) -> void:
 	if not alive or is_brute:
 		return
-	passed_on.emit("wound", Vector3.UP, plates, null)
-	_lose(plates, Vector3.UP)
+	passed_on.emit("wound", Vector3.UP, life, null)
+	_lose(life, Vector3.UP)
 
 
 func tear_apart() -> void:
@@ -253,9 +253,9 @@ func _can_be_touched() -> bool:
 	return alive and health.safe_time <= 0.0
 
 
-func _lose(plates: int, direction: Vector3) -> void:
-	health.lose(plates)
-	if health.plates <= 0:
+func _lose(life: int, direction: Vector3) -> void:
+	health.lose(life)
+	if health.life <= 0:
 		tear_apart()
 	else:
-		Debris.spray(get_parent(), global_position + Vector3.DOWN * 0.3, direction, 8)
+		Debris.spray(get_parent(), global_position + Vector3.DOWN * 0.3, direction, 10 + 6 * life)

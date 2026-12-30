@@ -87,8 +87,8 @@ func forget(rival: Node3D) -> void:
 		_punch_time = 0.0
 
 
-func hit(plates: int, push: Vector3, attacker: Node3D) -> void:
-	super(plates, push, attacker)
+func hit(life: int, push: Vector3, attacker: Node3D) -> void:
+	super(life, push, attacker)
 	if alive and attacker != brute and _escape_time <= 0.0 and randf() < RUN_CHANCE:
 		_escape_time = ESCAPE_SECONDS
 		_fleeing = false  # Picks somewhere to run to.

@@ -17,7 +17,8 @@ const SIDES: Array[String] = ["Left", "Right"]
 ## The palette's colours, in the order that the models expect. The first two are the
 ## fur and the face.
 const FIXED_COLORS: Array[Color] = [
-	Color(1, 1, 1), Color(0.03, 0.03, 0.03), Color(0.75, 0.05, 0.05), Color(0.66, 0.33, 0.34)
+	Color(1, 1, 1), Color(0.03, 0.03, 0.03), Color(0.75, 0.05, 0.05), Color(0.66, 0.33, 0.34),
+	Color(0.36, 0.006, 0.01), Color(0.74, 0.17, 0.15)
 ]
 ## Which of them shines, on the brute.
 const GLOW_SLOT := 4
@@ -32,6 +33,8 @@ var body_layer := 1
 var _skeleton: Skeleton3D
 var _palette: ImageTexture
 var _hands: Array[MeshInstance3D] = []
+## The first wounds, and the ones that open after them.
+var _wounds: Array[Array] = [[], []]
 ## How each hand is turned now, so that it can turn smoothly.
 var _hand_turns: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
 
@@ -64,6 +67,9 @@ func _ready() -> void:
 		part.material_override = material
 		# Arms stretch further than Godot expects.
 		part.extra_cull_margin = 2.0
+		if "Wounds" in part.name:
+			_wounds[1 if "Wounds2" in part.name else 0].append(part)
+			part.visible = false
 		if part.name.begins_with("Head") or part.name.begins_with("Body"):
 			part.layers = body_layer
 	for side in SIDES:
@@ -104,6 +110,13 @@ func set_hand_materials(left: Material, right: Material) -> void:
 	if _hands.size() == 2:
 		_hands[0].material_override = left
 		_hands[1].material_override = right
+
+
+func show_wounds(life: int) -> void:
+	for i in 2:
+		var is_open := life < Health.MAX_LIFE - i
+		for wound: MeshInstance3D in _wounds[i]:
+			wound.visible = is_open
 
 
 ## Everything is in world space. `facing` is upright, and looks along -Z. `normals`

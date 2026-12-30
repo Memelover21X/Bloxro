@@ -1,19 +1,20 @@
 class_name Health
 extends RefCounted
-## Armour plates, shared by the player and the bots. Losing the last one kills.
+## How much a player or bot can take. Each hit opens wounds in their flesh, and
+## losing the last of it kills them.
 
-const MAX_PLATES := 3
+const MAX_LIFE := 3
 const HEAL_DELAY := 8.0
 ## Someone who hurt or shoved you this recently gets credit if you die.
 const BLAME_SECONDS := 8.0
-## Hitting a surface this fast, in m/s, breaks a plate. A drop of 7 m does it.
+## Hitting a surface this fast, in m/s, hurts. A drop of 7 m does it.
 const HARD_LANDING := 9.2
-## And this breaks two: a drop of 12 m.
+## And this hurts twice as much: a drop of 12 m.
 const DEADLY_LANDING := 12.0
 ## Someone who was thrown has no control, so it takes much less.
 const THROWN_LANDING := 6.0
 
-var plates := MAX_PLATES
+var life := MAX_LIFE
 var can_heal := true
 ## While above zero, nothing can hurt or target this character.
 var safe_time := 0.0
@@ -30,12 +31,12 @@ func tick(delta: float) -> void:
 	stagger = maxf(stagger - delta, 0.0)
 	_blame_time = maxf(_blame_time - delta, 0.0)
 	_since_hit += delta
-	if can_heal and plates > 0 and plates < MAX_PLATES and _since_hit >= HEAL_DELAY:
-		plates += 1
+	if can_heal and life > 0 and life < MAX_LIFE and _since_hit >= HEAL_DELAY:
+		life += 1
 		_since_hit = 0.0
 
 
-## How many plates break when hitting a surface at `speed`.
+## How much life is lost by hitting a surface at `speed`.
 static func get_impact_damage(speed: float, was_thrown: bool) -> int:
 	if speed >= DEADLY_LANDING:
 		return 2
@@ -43,7 +44,7 @@ static func get_impact_damage(speed: float, was_thrown: bool) -> int:
 
 
 func lose(count: int) -> void:
-	plates = maxi(plates - count, 0)
+	life = maxi(life - count, 0)
 	_since_hit = 0.0
 
 
@@ -67,7 +68,7 @@ func get_killer() -> Node3D:
 
 
 func restore(safe_seconds: float) -> void:
-	plates = MAX_PLATES
+	life = MAX_LIFE
 	safe_time = safe_seconds
 	stagger = 0.0
 	can_heal = true

@@ -72,7 +72,7 @@ func _build_statues(level: GreyboxLevel) -> void:
 	var brute := _add_statue(2.6, true)
 	var head := Vector3(-STATUE_X, PLINTH.y + 0.75 * 2.6, STATUE_Z)
 	brute.pose(_face_front(head), head + Vector3(2.0, 1.2, 0.7), head + Vector3(-2.0, 1.2, 0.7))
-	# Two cyborgs, in the middle of a fight.
+	# Two players, in the middle of a fight.
 	var middle := Vector3(STATUE_X, PLINTH.y + 0.75 * 1.7, STATUE_Z)
 	for side: float in [-1.0, 1.0]:
 		var fighter := _add_statue(1.7, false)

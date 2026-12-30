@@ -25,7 +25,7 @@ var _pool: MeshInstance3D = null
 var _age := 0.0
 
 
-## Someone is torn apart: limbs, flesh, bone, bits of armour and a spreading pool.
+## Someone is torn apart: limbs, flesh, bone and a spreading pool.
 static func burst(parent: Node, at: Vector3, color: Color) -> void:
 	var debris := _create(parent, at)
 	debris._add_body_parts(color)
@@ -107,7 +107,6 @@ func _add_body_parts(color: Color) -> void:
 	var fur := _make_material(color, 0.9)
 	var flesh := _make_material(FLESH, 0.25)
 	var bone := _make_material(BONE, 0.6)
-	var metal := _make_material(MonkeyAvatar.GUNMETAL, 0.4)
 	# Both arms, torn off with the bone showing.
 	for i in 2:
 		var arm := _add_part(_make_tube(0.04, 0.36), fur, 2.6)
@@ -120,13 +119,13 @@ func _add_body_parts(color: Color) -> void:
 		for rib in 3:
 			var at := Vector3(-0.05 + 0.05 * rib, 0.14, 0.02)
 			_attach(half, _make_tube(0.009, 0.09), bone, at)
-	for i in 6:
+	for i in 9:
 		var size := Vector3(randf_range(0.04, 0.1), randf_range(0.03, 0.06), randf_range(0.04, 0.09))
 		_add_part(_make_ball(size), flesh, 3.0)
-	for i in 5:
-		var plate := BoxMesh.new()
-		plate.size = Vector3(0.13, 0.08, 0.025) if i % 2 == 0 else Vector3(0.03, 0.03, 0.14)
-		_add_part(plate, metal, 3.2)
+	# Splinters of bone, with a little flesh still on them.
+	for i in 4:
+		var splinter := _add_part(_make_tube(0.011, randf_range(0.06, 0.13)), bone, 3.2)
+		_attach(splinter, _make_ball(Vector3(0.04, 0.03, 0.04)), flesh, Vector3(0, -0.03, 0))
 	_first_drop = _pieces.size()
 
 

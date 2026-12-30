@@ -75,7 +75,7 @@ func _test_size() -> void:
 	_check("its arms are long", reach > 1.9)
 	_player.teleport(Vector3(6, 13.0, 5))
 	_rest(2.5)
-	_check("falling doesn't hurt it", _player.health.plates == 3)
+	_check("falling doesn't hurt it", _player.health.life == 3)
 
 
 func _test_ripping() -> void:
@@ -104,7 +104,7 @@ func _test_throwing() -> void:
 func _test_being_punched() -> void:
 	_face_off(3.0)
 	_player.hit(2, Vector3.ZERO, _victim)
-	_check("a punch doesn't wound it", _player.health.plates == 3)
+	_check("a punch doesn't wound it", _player.health.life == 3)
 	_player.hit(2, Vector3.ZERO, _victim)
 	_check("but two to the face stun it", _player.stunned_time > 3.0)
 

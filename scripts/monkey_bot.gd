@@ -77,7 +77,7 @@ func tick(delta: float) -> void:
 		return
 	health.tick(delta)
 	_thrown_time -= delta
-	avatar.set_plates(health.plates)
+	avatar.show_wounds(health.life)
 	if held:
 		struggle += _struggle_rate * delta
 		global_position = global_position.move_toward(hold_point, 8.0 * delta)
@@ -110,13 +110,13 @@ func revive(at: Vector3) -> void:
 	_forget_path()
 
 
-## Loses armour and gets knocked back. `attacker` gets the credit.
-func hit(plates: int, push: Vector3, attacker: Node3D) -> void:
+## Gets wounded and knocked back. `attacker` gets the credit.
+func hit(life: int, push: Vector3, attacker: Node3D) -> void:
 	if not alive or health.safe_time > 0.0:
 		return
 	remember_attacker(attacker)
 	launch(push)
-	_wound(plates, push)
+	_wound(life, push)
 
 
 ## Gets knocked back without being hurt.
@@ -177,18 +177,18 @@ func tear_apart() -> void:
 	died.emit()
 
 
-## Loses a plate to sudden death.
-func lose_plate() -> void:
+## Sudden death takes a little life.
+func lose_life() -> void:
 	_wound(1, Vector3.UP)
 
 
-## Breaks plates and sprays blood along `direction`.
-func _wound(plates: int, direction: Vector3) -> void:
-	health.lose(plates)
-	if health.plates <= 0:
+## Opens wounds and sprays blood along `direction`.
+func _wound(life: int, direction: Vector3) -> void:
+	health.lose(life)
+	if health.life <= 0:
 		tear_apart()
 	else:
-		Debris.spray(get_parent(), global_position + Vector3.DOWN * 0.3, direction, 8)
+		Debris.spray(get_parent(), global_position + Vector3.DOWN * 0.3, direction, 10 + 6 * life)
 
 
 ## Called on hitting the ground or a wall. The brute is too tough to care.

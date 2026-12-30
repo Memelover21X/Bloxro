@@ -67,22 +67,22 @@ func _test_lobby() -> void:
 func _test_punch() -> void:
 	_face_off(_victim, 1.0)
 	_swing(-0.3, true)
-	_check("a punch breaks one plate", _victim.health.plates == 2)
+	_check("a punch wounds them", _victim.health.life == 2)
 	_check("and knocks them back", _victim.velocity.z < -2.0)
 	_swing(-0.3, true)
-	_check("a second hit too soon does nothing", _victim.health.plates == 2)
+	_check("a second hit too soon does nothing", _victim.health.life == 2)
 
 
 func _test_head_punch() -> void:
 	_face_off(_victim, 1.0)
 	_swing(0.0, true)
-	_check("a head punch breaks two", _victim.health.plates == 1)
+	_check("a head punch hurts twice as much", _victim.health.life == 1)
 
 
 func _test_shove() -> void:
 	_face_off(_victim, 1.0)
 	_swing(-0.3, false)
-	_check("a shove doesn't hurt", _victim.health.plates == 3)
+	_check("a shove doesn't hurt", _victim.health.life == 3)
 	_check("but pushes harder", _victim.velocity.z < -5.0)
 
 
@@ -120,8 +120,8 @@ func _test_credit() -> void:
 
 func _test_falling() -> void:
 	_check("a 4 m drop is safe", _drop_player(4.0) == 3)
-	_check("an 8 m drop breaks a plate", _drop_player(8.0) == 2)
-	_check("a 13 m drop breaks two", _drop_player(13.0) == 1)
+	_check("an 8 m drop hurts", _drop_player(8.0) == 2)
+	_check("a 13 m drop hurts twice as much", _drop_player(13.0) == 1)
 
 	_face_off(_victim, 1.0)
 	_victim.global_position = Vector3(20, 7.75, -20)
@@ -129,25 +129,25 @@ func _test_falling() -> void:
 	for i in roundi(12.0 / DT):
 		_victim.move_to(Vector3(12, 0.75, -20), 3.0, DT)
 	_check("bots climb down from towers", _victim.global_position.y < 0.8)
-	_check("so they don't get hurt", _victim.health.plates == 3)
+	_check("so they don't get hurt", _victim.health.life == 3)
 
 
 func _drop_player(height: float) -> int:
 	_face_off(_victim, 5.0)
 	_player.teleport(Vector3(6, 0.75 + height, 5))
 	_hold_still(2.8, false)
-	return _player.health.plates
+	return _player.health.life
 
 
 func _test_being_thrown() -> void:
 	_face_off(_victim, 3.0)
 	_player.throw(Vector3(0, -9, 0), _match.brute)
 	_hold_still(0.5, false)
-	_check("being slammed into the floor hurts", _player.health.plates == 2)
+	_check("being slammed into the floor hurts", _player.health.life == 2)
 	_victim.throw(Vector3(0, 5, -10), _match.brute)
 	for i in roundi(2.0 / DT):
 		_victim.move_to(_victim.global_position, 1.0, DT)
-	_check("so does being thrown", _victim.health.plates == 2)
+	_check("so does being thrown", _victim.health.life == 2)
 
 
 func _test_winning() -> void:

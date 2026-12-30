@@ -11,10 +11,10 @@ extends CharacterBody3D
 signal hand_touched(is_left: bool, strength: float)
 signal struck(is_left: bool)
 signal hurt
-## Armour was broken, and this many plates were lost.
-signal wounded(plates: int)
+## The player was hurt, and lost this much life.
+signal wounded(life: int)
 ## For guests: a bad landing, for the host to judge.
-signal fell(plates: int)
+signal fell(life: int)
 signal died
 
 const CLIMBABLE_MASK := 4
@@ -177,7 +177,7 @@ func step(
 	stunned_time = maxf(stunned_time - delta, 0.0)
 	_pain = maxf(_pain - PAIN_FADE * delta, 0.0)
 	noise = maxf(noise - noise_fade * delta, 0.0)
-	avatar.set_plates(health.plates)
+	avatar.show_wounds(health.life)
 	if held and _has_head:
 		_count_shaking(delta, left_position, right_position)
 	_track_motion(left, left_position, delta)
@@ -292,17 +292,17 @@ func make_noise(distance: float) -> void:
 		noise = maxf(noise, minf(distance, max_noise))
 
 
-## Loses armour and gets knocked back. `attacker` gets the credit.
-func hit(plates: int, push: Vector3, attacker: Node3D) -> void:
+## Gets wounded and knocked back. `attacker` gets the credit.
+func hit(life: int, push: Vector3, attacker: Node3D) -> void:
 	if not alive or health.safe_time > 0.0:
 		return
 	if is_brute:
-		feel_pain(plates)
+		feel_pain(life)
 		return
 	health.blame(attacker)
 	hurt.emit()
 	launch(push)
-	_wound(plates, push)
+	_wound(life, push)
 
 
 ## Gets knocked back without being hurt.
@@ -467,26 +467,26 @@ func _count_shaking(delta: float, left_position: Vector3, right_position: Vector
 		struggle += delta
 
 
-## Loses a plate to sudden death.
-func lose_plate() -> void:
+## Sudden death takes a little life.
+func lose_life() -> void:
 	_wound(1, Vector3.UP)
 
 
-## Breaks plates and sprays blood along `direction`.
-func _wound(plates: int, direction: Vector3) -> void:
+## Opens wounds and sprays blood along `direction`.
+func _wound(life: int, direction: Vector3) -> void:
 	if is_guest:
-		fell.emit(plates)
+		fell.emit(life)
 		return
-	health.lose(plates)
-	show_wound(plates, direction)
-	if health.plates <= 0:
+	health.lose(life)
+	show_wound(life, direction)
+	if health.life <= 0:
 		tear_apart()
 
 
 ## Shows blood without changing anything.
-func show_wound(plates: int, direction: Vector3) -> void:
-	wounded.emit(plates)
-	Debris.spray(get_parent(), global_position + Vector3.DOWN * 0.4, direction, 10)
+func show_wound(life: int, direction: Vector3) -> void:
+	wounded.emit(life)
+	Debris.spray(get_parent(), global_position + Vector3.DOWN * 0.4, direction, 10 + 6 * life)
 
 
 ## Remembers how fast the player was moving into a surface.

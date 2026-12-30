@@ -3,7 +3,7 @@ extends Node
 ## Keeps the match the same on every headset in a room.
 ##
 ## Each player moves their own body. The host's headset runs everything else:
-## the bots, the brute, armour and scores. Guests ask it to hit or grab people,
+## the bots, the brute, wounds and scores. Guests ask it to hit or grab people,
 ## and it checks that they could have.
 
 ## A different kind of match is needed. `guest_id` is 0 to play offline.
@@ -306,21 +306,21 @@ func _on_asked(kind: String, target_id: int, push: Vector3, amount: int) -> void
 	net.send(Net.TO_HOST, message)
 
 
-func _take_hit(plates: int, push: Vector3) -> void:
+func _take_hit(life: int, push: Vector3) -> void:
 	var player := game.player
 	if player.is_brute:
-		player.feel_pain(plates)
+		player.feel_pain(life)
 		return
 	player.hurt.emit()
 	player.launch(push)
-	player.show_wound(plates, push)
+	player.show_wound(life, push)
 
 
 ## On a guest: the host says that something happened to this player.
 func _happen_to_player(message: Dictionary) -> void:
 	var player := game.player
 	var push := NetPack.read_vector(message.get("v"))
-	var amount := clampi(NetPack.read_int(message.get("n")), 0, Health.MAX_PLATES)
+	var amount := clampi(NetPack.read_int(message.get("n")), 0, Health.MAX_LIFE)
 	var by := game.get_fighter(NetPack.read_int(message.get("by")))
 	match str(message.get("k", "")):
 		"brute":

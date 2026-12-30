@@ -20,8 +20,8 @@ from skimage.measure import marching_cubes
 
 SCENES = Path(__file__).parent.parent.parent / "scenes"
 # Slots in the palette that monkey_model.gd paints.
-FUR, FACE, WHITE, BLACK, GLOW, SCAR = range(6)
-SLOTS = 6
+FUR, FACE, WHITE, BLACK, GLOW, SCAR, BLOOD, FLESH = range(8)
+SLOTS = 8
 EYE_HEIGHT = 0.75
 SHOULDER = np.array([0.155, 0.5, -0.01])
 UPPER, LOWER = 0.42, 0.44
@@ -131,8 +131,14 @@ def press(points, faces, normals, flat):
     return places, ways
 
 
-def stick(part, base, outline, slot, layer, weigh, spacing=0.02):
-    """Presses a flat shape onto the front of `base`, which is (points, faces, normals)."""
+AROUND = np.array([-1.0, 1.0, -1.0])
+
+
+def stick(part, base, outline, slot, layer, weigh, spacing=0.02, is_behind=False):
+    """Presses a flat shape onto the front of `base`, which is (points, faces, normals). Or
+    onto the back, as seen by someone looking at it from there."""
+    if is_behind:
+        base = (base[0] * AROUND, base[1], base[2] * AROUND)
     for shape in getattr(outline, "geoms", [outline]):
         if shape.is_empty:
             continue
@@ -166,6 +172,8 @@ def stick(part, base, outline, slot, layer, weigh, spacing=0.02):
         size = np.linalg.norm(way, axis=1)
         towards = np.einsum("ij,ij->i", way, ways[faces].mean(1)) / np.maximum(size, 1e-15)
         faces = faces[(size > 2e-8) & (towards > 0.3)]
+        if is_behind:
+            places, ways = places * AROUND, ways * AROUND
         part.add(places, ways, slot, weigh(places), faces)
 
 
@@ -443,6 +451,68 @@ def build_hand(side, is_brute):
     return part
 
 
+# --- wounds -----------------------------------------------------------------------------
+def make_gash(random, middle, size, tilt):
+    """A torn patch of blood that has run down a little, and the open flesh inside it."""
+    x, y = middle
+    angles = np.linspace(0, 2 * np.pi, 22, endpoint=False)
+    ragged = 1 + random.uniform(-0.28, 0.3, len(angles))
+    edge = np.stack([np.cos(angles) * ragged, np.sin(angles) * ragged * 0.55], 1) * size
+    blood = affinity.rotate(Polygon(edge).buffer(0), tilt, origin=(0, 0))
+    for _ in range(3):
+        start = random.uniform(-0.6, 0.6) * size
+        drip = LineString([(start, 0), (start, -size * random.uniform(0.9, 2.0))])
+        blood = blood.union(drip.buffer(size * random.uniform(0.09, 0.15)))
+    inside = np.stack([np.cos(angles), np.sin(angles) * 0.3], 1) * size * 0.68
+    inside *= 1 + random.uniform(-0.16, 0.16, (len(angles), 1))
+    flesh = affinity.rotate(Polygon(inside).buffer(0), tilt, origin=(0, 0))
+    return affinity.translate(blood, x, y), affinity.translate(flesh, x, y)
+
+
+def build_wounds(bases):
+    """Extra pieces that lie on top of the player, and don't change the model itself. The
+    first set shows after one hit, and both after two."""
+    random = np.random.default_rng(5)
+    body = [
+        # part, middle, size, tilt, whether it is on the back
+        [("Head", (0.1, 0.9), 0.04, -30, False), ("Body", (-0.05, 0.42), 0.05, 35, False),
+         ("Body", (0.03, 0.4), 0.055, -25, True)],
+        [("Head", (-0.12, 0.62), 0.036, 60, False), ("Head", (0.04, 0.84), 0.06, 15, True),
+         ("Body", (0.045, 0.27), 0.062, -20, False), ("Body", (-0.04, 0.25), 0.06, 30, True)],
+    ]
+    # Distance along the arm and across it, size and tilt.
+    arms = [
+        [("Left", 0.2, 0.0, 0.042, 70, False), ("Right", 0.58, 0.01, 0.045, -60, False),
+         ("Left", 0.6, 0.0, 0.04, 80, True)],
+        [("Right", 0.2, 0.0, 0.045, 50, False), ("Left", 0.55, 0.01, 0.05, -70, False),
+         ("Right", 0.62, 0.0, 0.045, 60, True), ("Right", 0.22, 0.0, 0.045, -50, True)],
+    ]
+    beside = np.array([-ARM_WAY[1], ARM_WAY[0], 0])
+    parts = {}
+
+    def cut(part, base, weigh, middle, size, tilt, is_behind):
+        blood, flesh = make_gash(random, middle, size, tilt)
+        # High enough to lie on top of the face and the belly.
+        stick(part, base, blood, BLOOD, 3, weigh, 0.014, is_behind)
+        stick(part, base, flesh, FLESH, 4, weigh, 0.014, is_behind)
+
+    for stage in range(2):
+        part = Part()
+        for name, middle, size, tilt, is_behind in body[stage]:
+            weigh = on("Head" if name == "Head" else "Chest")
+            cut(part, bases[name], weigh, middle, size, tilt, is_behind)
+        parts[f"BodyWounds{stage + 1}"] = part
+        part = Part()
+        for side, along, across, size, tilt, is_behind in arms[stage]:
+            flip = 1 if side == "Left" else -1
+            middle = (SHOULDER + ARM_WAY * along + beside * across)[:2] * (flip, 1)
+            if is_behind:
+                middle = middle * (-1, 1)
+            cut(part, bases[side], on_arm(side), middle, size, tilt, is_behind)
+        parts[f"ArmWounds{stage + 1}"] = part
+    return parts
+
+
 # --- writing the file -------------------------------------------------------------------
 def to_frame(way):
     """A rotation whose Y axis points along `way`."""
@@ -539,11 +609,24 @@ def write(name, parts):
 
 def main():
     for name, is_brute in (("ape.glb", False), ("brute.glb", True)):
-        write(name, {
+        parts = {
             "Body": build_body(is_brute), "Head": build_head(is_brute),
             "Arms": build_arms(is_brute), "LeftHand": build_hand("Left", is_brute),
             "RightHand": build_hand("Right", is_brute),
-        })
+        }
+        if not is_brute:
+            # Each part's first piece is its fur, which the wounds are pressed onto.
+            bases = {
+                name: (part.points[0], part.faces[0], part.normals[0])
+                for name, part in parts.items()
+            }
+            arms = parts["Arms"]
+            for i, side in enumerate(("Left", "Right")):
+                bases[side] = (
+                    arms.points[i], arms.faces[i] - i * len(arms.points[0]), arms.normals[i]
+                )
+            parts |= build_wounds(bases)
+        write(name, parts)
 
 
 if __name__ == "__main__":
