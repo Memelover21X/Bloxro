@@ -70,7 +70,11 @@ func _test_both_hands() -> void:
 	_check("one hand can type while the other rests", _computer._code == "QP")
 	keyboard.poke(hands)
 	_check("without repeating", _computer._code == "QP")
+	# Take both hands away, so that they can press again.
+	hands = [keyboard._raise(Vector2.ZERO, 1.0), keyboard._raise(Vector2.ZERO, 1.0)]
+	keyboard.poke(hands)
 	_type(["delete", "delete"])
+	_check("delete takes letters away", _computer._code == "")
 
 
 func _test_color_page() -> void:
