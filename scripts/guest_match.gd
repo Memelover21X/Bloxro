@@ -138,6 +138,8 @@ func _apply_condition(entry: Array) -> void:
 	var held_by: Node3D = _by_id.get(NetPack.read_int(entry[4]))
 	fighter.set_condition(plates, bool(flags & FLAG_ALIVE), bool(flags & FLAG_SAFE), held_by)
 	fighter.set_pose(entry[5])
+	if fighter.set_look(entry[7]):
+		refresh_names()
 
 
 func _apply_brute(data: Variant) -> void:

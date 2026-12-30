@@ -135,7 +135,7 @@ func _test_falling() -> void:
 func _drop_player(height: float) -> int:
 	_face_off(_victim, 5.0)
 	_player.teleport(Vector3(6, 0.75 + height, 5))
-	_hold_still(2.0, false)
+	_hold_still(2.8, false)
 	return _player.health.plates
 
 
@@ -174,11 +174,13 @@ func _test_match_returns_to_lobby() -> void:
 
 func _test_showdown_ends() -> void:
 	_match.start_round()
-	for i in roundi((BotMatch.SUDDEN_DEATH_TIME + 40.0) / DT):
+	for i in roundi((BotMatch.ROUND_SECONDS + 5.0) / DT):
 		_match.tick(DT)
 		if _match.is_over:
 			break
 	_check("a round always ends", _match.is_over)
+	_check("after about a minute", absf(_match.round_time - BotMatch.ROUND_SECONDS) < 3.0)
+	_check("with a winner", _match._winner != null)
 
 
 ## Stands the player in the open, facing someone `gap` metres away.

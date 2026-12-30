@@ -84,8 +84,8 @@ func _add_statue(size: float, is_brute: bool) -> MonkeyAvatar:
 	if is_brute:
 		BruteBot.dress(statue)
 	else:
-		statue.fur = STONE.lightened(0.15)
-		statue.face = STONE.lightened(0.35)
+		statue.fur = STONE.lightened(0.25)
+		statue.face = STONE.lightened(0.5)
 	add_child(statue)
 	_statues.append(statue)
 	return statue

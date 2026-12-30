@@ -78,10 +78,10 @@ goes back to the lobby. **Back to base** leaves it.
 The statue you pick chooses the mode. The outer two boards in the lobby can change it,
 if more people vote for the other one. The bots don't vote on this.
 
-- **Last one alive** is the usual five rounds, described below.
-- **Be the brute** gives each player a turn as the brute, hunting everyone else for
-  2 minutes. The others get 10 seconds to hide first. With one or two players, everyone
-  gets two turns. A player alone takes turns with the computer's brute.
+- **Last one alive** is the usual two rounds, described below.
+- **Be the brute** gives players turns as the brute, hunting everyone else for
+  1 minute. The others get 8 seconds to hide first. A match has two turns, and goes to
+  whoever has had fewest. A player alone takes turns with the computer's brute.
 
 The brute is twice the size, 20% faster and has longer arms, but it can't fit through
 small gaps. It can punch, and grab with either hand. To tear someone apart, grab them
@@ -92,8 +92,7 @@ surviving scores 2. The rules are in `scripts/hunt.gd`.
 ## Playing online
 
 Poke **Play** by a statue to join anyone who is looking for that game. To play with
-friends, use the numbers on the left wall of the base: all enter the same four, and press
-**Join**. Up to 8 can play, and bots fill in when there are fewer than 4 of you.
+friends, use the **room** page of the computer in the base. Up to 8 can play, and bots fill in when there are fewer than 4 of you.
 Everyone needs the same version of the game.
 
 The first player in a room is its host, and their headset runs the match. If they
@@ -104,19 +103,19 @@ Online play needs a relay, which has to be set up once. See `server/README.md`.
 
 ## Rounds
 
-A match is five rounds. The last one alive wins 3 points, and each kill is worth 1.
+A match is two rounds of 1 minute each. The last one alive wins 3 points, and each kill is worth 1.
 
 - Everyone has three armour plates. A punch breaks one, or two if it hits the head
   or you are diving. Plates grow back after 8 seconds without damage.
-- Falling more than about 6 m breaks a plate, and 11 m breaks two. Being thrown into
+- Falling more than about 7 m breaks a plate, and 12 m breaks two. Being thrown into
   the floor or a wall also breaks one.
 - A shove doesn't hurt, but it knocks people back. If the brute then gets them,
   the kill is yours.
 - A grab lasts 1.5 seconds at most, then takes 4 seconds to recharge.
 - Two quick punches to the brute's face stun it. Nothing kills it.
-- The bots are friendly until you hit them. After 2 minutes comes the showdown:
-  healing stops and they fight everyone. After 3.5 minutes, survivors lose plates
-  at random until one is left.
+- The bots are friendly until you hit them. After 25 seconds comes the
+  showdown: healing stops and they fight everyone. After 45 seconds, survivors lose
+  plates at random until one is left.
 - Dead players become ghosts who can move around and watch.
 
 ## Throwing things
@@ -126,15 +125,34 @@ goes to look at the noise, unless it can tell where its target is. Bottles smash
 come back after 15 seconds. Cans can be used again. Hitting someone knocks them back
 without hurting them, and hitting the brute makes it come for you.
 
-## Settings
+## The computer
 
-The panel on the right wall of the base changes turning, arm length, brightness,
-whether the brute can hear your voice, and how much the edges of the view darken when
-you move fast. Choices are saved. They are listed in `scripts/game_settings.gd`.
+There is a computer on the left wall of the base, and another in the lobby. Poke the menu
+on its left to change pages.
+
+- **room**: shows the room you are in, and how many players are there. To meet friends, all
+  type the same 5 letters or numbers on the keyboard beside it, and press **enter**.
+- **color**: pick a colour for your fur or face, make it lighter or darker, or get a
+  random one. The monkey beside the one in the base shows how you look, and other players see it
+  too. Colours are stored as hexadecimal, but nobody has to type any.
+- **settings**: turning, arm length, brightness, whether the brute can hear your voice,
+  and how much the edges of the view darken when you move fast. They are listed in
+  `scripts/game_settings.gd`.
+
+Everything is saved for next time. The typeface is Outfit, under the Open Font License in
+`scenes/computer_font_license.txt`.
+
+## The monkey model
+
+Players and bots use `scenes/monkey.glb`. It is made from `art/monkey/Monkey_4k.glb` by
+`art/monkey/prepare.py`, which splits off the head and hands and lets the arms stretch.
+To change the model, replace the original, keep the same bone names, and run the script.
+`scripts/monkey_model.gd` moves the bones, and `scripts/arm_bend.gd` decides where the
+elbows go. Players see their own arms and hands, but not the rest of their body.
 
 ## The brute
 
-It sleeps for 20 seconds, then prowls the map listening for you and the friendly
+It sleeps for 8 seconds, then prowls the map listening for you and the friendly
 bots. Loud slaps, running and talking draw it in. It sees poorly, so moving gently,
 staying quiet and keeping out from in front of it all work. If it loses you, it
 searches nearby and then goes back to prowling.
@@ -145,12 +163,12 @@ shake your hands to break free.
 
 The game asks to use the microphone so that the brute can hear you. It only checks
 how loud you are, and never records or sends anything. Set **My voice** to
-**Ignored** in the base to turn it off. To practise without the brute, turn off
+**Ignored** on the computer to turn it off. To practise without the brute, turn off
 `Brute Enabled` on the root of `scenes/main.tscn`. The brute's senses and timings are at the top of `scripts/brute_bot.gd`.
 
 ## Tuning
 
-Select the root of `scenes/player.tscn` to change speeds, noise and grip time in
+Gravity is `GRAVITY` in `scripts/level.gd`. Select the root of `scenes/player.tscn` to change speeds, noise and grip time in
 the Inspector. The movement code is in `scripts/arm_player.gd`.
 
 ## Updates
@@ -177,5 +195,6 @@ list and in the game. Set it with `tools/set_version.sh <number>`.
     godot --headless --path . res://tests/test_scrap.tscn
     godot --headless --path . res://tests/test_hunt.tscn
     godot --headless --path . res://tests/test_hub.tscn
+    godot --headless --path . res://tests/test_looks.tscn
 
 .

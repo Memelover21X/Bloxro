@@ -23,6 +23,9 @@ const TITLES := {
 }
 const STARTS := {"turning": 0, "arms": 3, "comfort": 1, "brightness": 1, "voice": 1}
 
+## The player's colours, or nothing until they pick some. See PlayerLook.
+var look := ""
+
 var _picked: Dictionary = STARTS.duplicate()
 
 
@@ -34,12 +37,16 @@ func load_file() -> void:
 		var saved: Variant = file.get_value(SECTION, setting, STARTS[setting])
 		if saved is int:
 			_picked[setting] = clampi(saved, 0, CHOICES[setting].size() - 1)
+	var saved_look: Variant = file.get_value(SECTION, "look", "")
+	if PlayerLook.is_valid(saved_look):
+		look = saved_look
 
 
 func save_file() -> void:
 	var file := ConfigFile.new()
 	for setting: String in _picked:
 		file.set_value(SECTION, setting, _picked[setting])
+	file.set_value(SECTION, "look", look)
 	file.save(FILE)
 
 
@@ -59,6 +66,12 @@ func move(setting: String, step: int) -> void:
 		changed.emit()
 
 
+func set_look(new_look: String) -> void:
+	if new_look != look:
+		look = new_look
+		changed.emit()
+
+
 func get_arm_scale() -> float:
 	return 1.0 + 0.1 * get_index("arms")
 
@@ -74,6 +87,7 @@ func get_comfort() -> float:
 
 
 func apply_to_player(player: ArmPlayer) -> void:
+	player.chosen_look = look
 	player.arm_scale = get_arm_scale()
 	player.max_reach = 1.08 * get_arm_scale()
 	var turning := get_index("turning")

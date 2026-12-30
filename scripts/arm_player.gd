@@ -18,13 +18,14 @@ signal fell(plates: int)
 signal died
 
 const CLIMBABLE_MASK := 4
-## Only the player's own head is on this layer, which their camera skips.
-const OWN_HEAD_LAYER := 2
+## The player's own head and body are on this layer, which their camera skips.
+## Their arms and hands aren't.
+const OWN_BODY_LAYER := 2
 ## Push speed is averaged over this many ticks, to steady it.
 const SAMPLE_COUNT := 6
 const BODY_RADIUS := 0.2
 const BODY_HEIGHT := 0.9
-const HAND_RADIUS := 0.06
+const HAND_RADIUS := 0.07
 const BRUTE_SIZE := 2.0
 ## Wide enough that the brute can't follow anyone through small gaps.
 const BRUTE_RADIUS := 0.82
@@ -44,7 +45,7 @@ const STUNNED_SECONDS := 3.5
 @export var push_multiplier := 1.1
 ## Slower releases than this just drop the player.
 @export var min_push_speed := 0.5
-@export var gravity := 9.8
+@export var gravity := GreyboxLevel.GRAVITY
 @export var terminal_speed := 20.0
 ## How quickly the body slows while it slides on the ground, in m/s².
 @export var ground_drag := 4.0
@@ -94,6 +95,8 @@ class Hand:
 	var gripping := false
 	var touching := false
 	var on_floor := false
+	## Which way the surface under it faces, or zero in the air.
+	var normal := Vector3.ZERO
 	var target := Vector3.ZERO
 	var correction := Vector3.ZERO
 
@@ -114,6 +117,10 @@ var is_guest := false
 var held := false
 var holder: Node3D = null
 var size := 1.0
+## Their colours. See PlayerLook.
+var look := ""
+## The colours that this player picked, or nothing for whatever they are given.
+var chosen_look := ""
 ## True while it is this player's turn to be the brute.
 var is_brute := false
 ## Held in place, while the others hide.
@@ -151,7 +158,7 @@ func _ready() -> void:
 	_setup_hand(left, $LeftHand, -1.0)
 	_setup_hand(right, $RightHand, 1.0)
 	_hands = [left, right]
-	avatar.head_layer = OWN_HEAD_LAYER
+	avatar.body_layer = OWN_BODY_LAYER
 	add_child(avatar)
 	avatar.set_hand_materials(left.material, right.material)
 	_usual_avatar = avatar
@@ -230,7 +237,7 @@ func step(
 	_update_grip_meter(delta)
 	_take_impact()
 	_place_origin()
-	avatar.pose(get_head(), left.body.global_position, right.body.global_position)
+	_show_avatar()
 
 
 ## Turns the player around their own head. `stick` is the thumbstick's x axis.
@@ -347,6 +354,11 @@ func is_dangerous() -> bool:
 	return is_brute and not locked
 
 
+func set_look(new_look: String) -> void:
+	look = new_look
+	_usual_avatar.set_look(look)
+
+
 ## Turns into the brute, or back again.
 func set_brute(on: bool) -> void:
 	if on == is_brute:
@@ -364,7 +376,7 @@ func set_brute(on: bool) -> void:
 	if on and _brute_avatar == null:
 		_brute_avatar = MonkeyAvatar.new()
 		_brute_avatar.size = BRUTE_SIZE
-		_brute_avatar.head_layer = OWN_HEAD_LAYER
+		_brute_avatar.body_layer = OWN_BODY_LAYER
 		BruteBot.dress(_brute_avatar)
 		add_child(_brute_avatar)
 		_brute_avatar.set_hand_materials(left.material, right.material)
@@ -439,10 +451,11 @@ func _step_carried(delta: float, head_motion: Vector3) -> void:
 	for hand in _hands:
 		hand.gripping = false
 		hand.touching = false
+		hand.normal = Vector3.ZERO
 		hand.body.global_position = _hand_target(hand, global_position)
 	_use_fists(delta)
 	_place_origin()
-	avatar.pose(get_head(), left.body.global_position, right.body.global_position)
+	_show_avatar()
 
 
 ## Shaking either hand faster than 1.5 m/s for a second in total breaks free.
@@ -494,6 +507,12 @@ func _take_impact() -> void:
 	_thrown_time = 0.0
 	hurt.emit()
 	_wound(damage, _impact_normal)
+
+
+func _show_avatar() -> void:
+	avatar.left_normal = left.normal
+	avatar.right_normal = right.normal
+	avatar.pose(get_head(), left.body.global_position, right.body.global_position)
 
 
 func _track_motion(hand: Hand, new_local: Vector3, delta: float) -> void:
@@ -573,6 +592,8 @@ func _update_hand(hand: Hand, head_position: Vector3, delta: float) -> void:
 	var landing_speed := hand.target.distance_to(last_target) / delta
 	hand.touching = false
 	hand.on_floor = false
+	if not hand.gripping:
+		hand.normal = Vector3.ZERO
 	hand.correction = Vector3.ZERO
 
 	if hand.gripping and (not hand.wants_grip or exhausted):
@@ -582,6 +603,7 @@ func _update_hand(hand: Hand, head_position: Vector3, delta: float) -> void:
 		var hit := hand.body.move_and_collide(hand.target - hand.body.global_position)
 		if hit:
 			hand.touching = true
+			hand.normal = hit.get_normal()
 			_note_impact(hit.get_normal())
 			hand.on_floor = hit.get_normal().y > 0.7
 			# Surfaces can let a pressed hand slide. See level.gd.
@@ -608,7 +630,11 @@ func _can_grab(hand: Hand) -> bool:
 	query.shape = reach
 	query.transform = Transform3D(Basis.IDENTITY, hand.body.global_position)
 	query.collision_mask = CLIMBABLE_MASK
-	return not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+	var found := get_world_3d().direct_space_state.get_rest_info(query)
+	if found.is_empty():
+		return false
+	hand.normal = found["normal"]
+	return true
 
 
 ## Where the hand should be in the world: the controller's position, stretched

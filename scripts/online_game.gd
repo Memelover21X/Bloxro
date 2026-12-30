@@ -9,6 +9,8 @@ extends Node
 ## A different kind of match is needed. `guest_id` is 0 to play offline.
 signal match_needed(guest_id: int)
 signal status_changed(text: String)
+## `room` is a code, "public" or "none".
+signal room_changed(room: String, player_count: int)
 ## This headset is the host of a new room.
 signal hosting
 ## Connecting didn't work.
@@ -31,11 +33,12 @@ var net := Net.new()
 var role := Role.OFFLINE
 ## Why the last room ended.
 var why_ended := ""
+var room := "none"
 
 var _send_time := 0.0
 var _silence := 0.0
 var _hold_times := {}
-var _room := ""
+var _player_count := 0
 
 
 func _ready() -> void:
@@ -50,14 +53,14 @@ func _ready() -> void:
 ## Joins anyone who is playing this mode.
 func join_public(mode: int) -> void:
 	# Players looking for different games have different groups.
-	_connect("Quick play", "/quick", "%s%d" % [NetConfig.get_version(), mode + 1])
+	_connect("public", "/quick", "%s%d" % [NetConfig.get_version(), mode + 1])
 
 
 func join_private(code: String) -> void:
-	_connect("Room " + code, "/room/" + code, NetConfig.get_version())
+	_connect(code, "/room/" + code, NetConfig.get_version())
 
 
-func _connect(room: String, path: String, group: String) -> void:
+func _connect(new_room: String, path: String, group: String) -> void:
 	if role != Role.OFFLINE:
 		return
 	if not NetConfig.is_set_up():
@@ -65,7 +68,7 @@ func _connect(room: String, path: String, group: String) -> void:
 		return
 	role = Role.CONNECTING
 	_silence = 0.0
-	_room = room
+	room = new_room
 	status_changed.emit("Connecting...")
 	net.open(path, group)
 
@@ -123,13 +126,15 @@ func _describe_self() -> Dictionary:
 		"p": NetPack.pack_pose(player.avatar),
 		"n": snappedf(player.noise, 0.1),
 		"g": snappedf(player.struggle, 0.01),
+		"c": player.look,
 	}
 	if player.fists.holding != null:
 		message["h"] = NetPack.pack_vector(player.fists.holding.hold_point)
 	return message
 
 
-func _on_welcomed(id: int, host_id: int) -> void:
+func _on_welcomed(id: int, host_id: int, player_count: int) -> void:
+	_player_count = player_count
 	_silence = 0.0
 	if id == host_id:
 		role = Role.HOST
@@ -141,12 +146,14 @@ func _on_welcomed(id: int, host_id: int) -> void:
 
 
 func _on_player_joined(id: int) -> void:
+	_player_count += 1
 	if role == Role.HOST:
 		game.add_guest(id)
 	_show_room()
 
 
 func _on_player_left(id: int) -> void:
+	_player_count -= 1
 	if role == Role.HOST:
 		game.remove_fighter(id)
 	_show_room()
@@ -156,6 +163,9 @@ func _on_ended(why: String) -> void:
 	var was := role
 	role = Role.OFFLINE
 	why_ended = why
+	room = "none"
+	_player_count = 0
+	room_changed.emit(room, _player_count)
 	_hold_times.clear()
 	if was == Role.GUEST:
 		match_needed.emit(0)
@@ -167,7 +177,8 @@ func _on_ended(why: String) -> void:
 
 
 func _show_room() -> void:
-	status_changed.emit(_room + ("\nYou are the host" if role == Role.HOST else "\nConnected"))
+	status_changed.emit("you are the host" if role == Role.HOST else "connected")
+	room_changed.emit(room, _player_count)
 
 
 func _on_received(from: int, message: Dictionary) -> void:
@@ -193,6 +204,8 @@ func _apply_pose(from: int, message: Dictionary) -> void:
 	if puppet == null:
 		return
 	puppet.set_pose(message.get("p"))
+	if puppet.set_look(message.get("c")):
+		game.refresh_names()
 	puppet.noise = NetPack.read_float(message.get("n"), 0.0, 22.0)
 	puppet.struggle = NetPack.read_float(message.get("g"), 0.0, 1.0)
 	if role == Role.HOST and message.has("h"):

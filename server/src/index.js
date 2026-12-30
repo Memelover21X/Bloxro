@@ -3,7 +3,7 @@
 // match for everyone.
 //
 //   /quick?v=12       joins any public room with space, or opens a new one
-//   /room/1234?v=12   joins the private room with that code
+//   /room/1212A?v=12  joins the private room with that code, of 4 or 5 letters or numbers
 //
 // Players send "TARGET|DATA", where TARGET is a player's number, "h" for the
 // host or "*" for everyone else. They receive "SENDER|DATA". Messages from
@@ -31,7 +31,7 @@ export default {
       const matchmaker = env.MATCHMAKER.get(env.MATCHMAKER.idFromName("main"));
       name = await matchmaker.findRoom(version);
     } else {
-      const code = url.pathname.match(/^\/room\/(\d{4})$/);
+      const code = url.pathname.match(/^\/room\/([A-Z0-9]{4,5})$/);
       if (code) name = `private-${code[1]}`;
     }
     if (!name) return new Response("Not found\n", { status: 404 });

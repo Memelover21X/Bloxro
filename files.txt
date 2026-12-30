@@ -2,8 +2,12 @@ README.md
 export_presets.cfg
 files.txt
 project.godot
+scenes/computer_font.txt
+scenes/computer_font_license.txt
 scenes/main.tscn
+scenes/monkey.glb
 scenes/player.tscn
+scripts/arm_bend.gd
 scripts/arm_player.gd
 scripts/blood_art.gd
 scripts/blood_view.gd
@@ -11,6 +15,8 @@ scripts/bot_match.gd
 scripts/brute_bot.gd
 scripts/brute_puppet.gd
 scripts/comfort_view.gd
+scripts/computer_font.gd
+scripts/computer_panel.gd
 scripts/debris.gd
 scripts/desktop_input.gd
 scripts/dread.gd
@@ -23,6 +29,7 @@ scripts/guest_match.gd
 scripts/health.gd
 scripts/hub.gd
 scripts/hunt.gd
+scripts/keyboard_panel.gd
 scripts/level.gd
 scripts/loading_screen.gd
 scripts/lobby.gd
@@ -30,16 +37,16 @@ scripts/main.gd
 scripts/map_styles.gd
 scripts/monkey_avatar.gd
 scripts/monkey_bot.gd
+scripts/monkey_model.gd
 scripts/net.gd
 scripts/net_config.gd
 scripts/net_pack.gd
 scripts/online_game.gd
-scripts/online_panel.gd
+scripts/player_look.gd
 scripts/poke_panel.gd
 scripts/puppet.gd
 scripts/scrap.gd
 scripts/scrap_pile.gd
-scripts/settings_panel.gd
 scripts/sounds.gd
 scripts/statue_panel.gd
 scripts/update_panel.gd
@@ -53,6 +60,8 @@ tests/test_hub.gd
 tests/test_hub.tscn
 tests/test_hunt.gd
 tests/test_hunt.tscn
+tests/test_looks.gd
+tests/test_looks.tscn
 tests/test_movement.gd
 tests/test_movement.tscn
 tests/test_scrap.gd

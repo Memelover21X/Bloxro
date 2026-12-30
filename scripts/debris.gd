@@ -25,7 +25,7 @@ var _pool: MeshInstance3D = null
 var _age := 0.0
 
 
-## Someone is torn apart: limbs, flesh, bone, machinery and a spreading pool.
+## Someone is torn apart: limbs, flesh, bone, bits of armour and a spreading pool.
 static func burst(parent: Node, at: Vector3, color: Color) -> void:
 	var debris := _create(parent, at)
 	debris._add_body_parts(color)
@@ -80,7 +80,7 @@ func _physics_process(delta: float) -> void:
 
 func _fly(i: int, delta: float) -> void:
 	var piece := _pieces[i]
-	_speeds[i] += Vector3.DOWN * 9.8 * delta
+	_speeds[i] += Vector3.DOWN * GreyboxLevel.GRAVITY * delta
 	var next := piece.global_position + _speeds[i] * delta
 	var hit := _find_surface(piece.global_position, next)
 	if hit.is_empty():
@@ -108,9 +108,9 @@ func _add_body_parts(color: Color) -> void:
 	var flesh := _make_material(FLESH, 0.25)
 	var bone := _make_material(BONE, 0.6)
 	var metal := _make_material(MonkeyAvatar.GUNMETAL, 0.4)
-	# One arm of each kind, torn off with the bone showing.
-	for material: StandardMaterial3D in [fur, metal]:
-		var arm := _add_part(_make_tube(0.04, 0.36), material, 2.6)
+	# Both arms, torn off with the bone showing.
+	for i in 2:
+		var arm := _add_part(_make_tube(0.04, 0.36), fur, 2.6)
 		_attach(arm, _make_ball(Vector3(0.085, 0.05, 0.085)), flesh, Vector3(0, 0.18, 0))
 		_attach(arm, _make_tube(0.013, 0.1), bone, Vector3(0, 0.22, 0))
 	# Two halves of the body, with ribs.

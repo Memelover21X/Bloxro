@@ -1,6 +1,6 @@
 class_name BotMatch
 extends Node3D
-## Runs the game: everyone votes for a map in the lobby, then plays five rounds
+## Runs the game: everyone votes for a map in the lobby, then plays two short rounds
 ## on it with the brute hunting them. The last one alive wins each round.
 
 ## Everyone is about to be moved to the map with this style.
@@ -17,17 +17,17 @@ const VOTE_SECONDS := 20.0
 const VOTE_CLOSING_SECONDS := 4.0
 const RESULT_SECONDS := 3.0
 const TRAVEL_SECONDS := 4.0
-const ROUNDS := 5
+const ROUNDS := 2
+const ROUND_SECONDS := 60.0
 const KILL_POINTS := 1
 const WIN_POINTS := 3
 ## When healing stops and the bots turn on everyone.
-const SHOWDOWN_TIME := 120.0
+const SHOWDOWN_TIME := 25.0
 ## When a random survivor starts losing a plate every few seconds.
-const SUDDEN_DEATH_TIME := 210.0
-const SUDDEN_DEATH_STEP := 3.0
-## A dead player never has to wait much longer than this.
-const GHOST_WAIT := 40.0
-const BREAK_SECONDS := 9.0
+const SUDDEN_DEATH_TIME := 45.0
+## Sudden death comes this soon after the last player dies, so nobody waits long.
+const GHOST_WAIT := 6.0
+const BREAK_SECONDS := 6.0
 const BRUTE_START := Vector3(-23, 0, -23)
 ## With fewer players than this, bots make up the numbers.
 const FEWEST_FIGHTERS := 4
@@ -37,16 +37,9 @@ const HOST_ID := 1
 const FIRST_BOT_ID := 101
 const BRUTE_ID := 200
 ## The layout of a fighter in encode().
-const ENTRY_SIZE := 7
+const ENTRY_SIZE := 8
 const FLAG_ALIVE := 1
 const FLAG_SAFE := 2
-const HUMAN_COLORS: Array[Color] = [
-	Color(0.16, 0.42, 0.45), Color(0.75, 0.1, 0.1), Color(0.12, 0.25, 0.8), Color(0.15, 0.6, 0.2),
-	Color(0.9, 0.4, 0.6), Color(0.85, 0.85, 0.85), Color(0.45, 0.28, 0.15), Color(0.6, 0.85, 0.1)
-]
-const HUMAN_NAMES: Array[String] = [
-	"Teal", "Red", "Blue", "Green", "Pink", "White", "Brown", "Lime"
-]
 ## Where players start in the map. The first is only used if none is set.
 const HUMAN_STARTS: Array[Vector3] = [
 	Vector3(0, 1, 4), Vector3(-9, 1, 0), Vector3(9, 1, 5), Vector3(-7, 1, 15),
@@ -97,6 +90,8 @@ var _fighters: Array = []
 var _humans: Array = []
 var _sudden_death_at := SUDDEN_DEATH_TIME
 var _break_time := 0.0
+## How long until sudden death takes the next plate.
+var _zap_time := 0.0
 var _vote_time := 0.0
 var _hub_time := 0.0
 var _travel_time := 0.0
@@ -191,14 +186,14 @@ func tick(delta: float) -> void:
 		_check_hunt()
 		return
 	var was_showdown := round_time >= SHOWDOWN_TIME
-	var before := round_time
 	round_time += delta
 	if round_time >= SHOWDOWN_TIME and not was_showdown:
 		_start_showdown()
 	if round_time >= _sudden_death_at:
-		var step := floori((round_time - _sudden_death_at) / SUDDEN_DEATH_STEP)
-		if step > floori((before - _sudden_death_at) / SUDDEN_DEATH_STEP):
+		_zap_time -= delta
+		if _zap_time <= 0.0:
 			_zap_someone()
+			_zap_time = _get_zap_gap()
 	_check_for_winner()
 
 
@@ -255,6 +250,7 @@ func start_round() -> void:
 	is_over = false
 	round_time = 0.0
 	_sudden_death_at = SUDDEN_DEATH_TIME
+	_zap_time = 0.0
 	scrap.reset()
 	if mode == Mode.HUNT:
 		hunt.begin(round_number)
@@ -427,6 +423,7 @@ func encode() -> Dictionary:
 			_ids.get(fighter.holder, 0) if fighter.held else 0,
 			0 if fighter is Puppet else NetPack.pack_pose(fighter.avatar),
 			NetPack.pack_vector(fighter.hold_point) if fighter.held else 0,
+			fighter.look,
 		])
 	var news := {
 		"p": phase,
@@ -510,7 +507,7 @@ func _run_vote(delta: float) -> void:
 		style_index = lobby.pick_winner()
 		if mode == Mode.HUNT:
 			hunt.plan(_humans)
-			round_count = hunt.get_round_count()
+			round_count = Hunt.ROUNDS
 		lobby.highlight(style_index, mode)
 		level.set_style(MapStyles.ALL[style_index])
 
@@ -541,21 +538,35 @@ func _add_fighter(fighter: Node3D, id: int) -> void:
 	_ids[fighter] = id
 	_by_id[id] = fighter
 	scores[fighter] = 0
-	if fighter == player:
-		_names[fighter] = "You"
-	elif id >= FIRST_BOT_ID:
-		_names[fighter] = FRIEND_NAMES[(id - FIRST_BOT_ID) % FRIEND_NAMES.size()]
-	else:
-		_names[fighter] = HUMAN_NAMES[(id - 1) % HUMAN_NAMES.size()]
+	refresh_names()
 	fighter.died.connect(_on_died.bind(fighter))
+
+
+## Players are called by their colour. If two match, the later one gets a number.
+func refresh_names() -> void:
+	var counts := {}
+	for fighter in _fighters:
+		var id: int = _ids[fighter]
+		if fighter == player:
+			_names[fighter] = "You"
+			continue
+		var is_bot := id >= FIRST_BOT_ID
+		var called := FRIEND_NAMES[(id - FIRST_BOT_ID) % FRIEND_NAMES.size()]
+		if not is_bot:
+			called = PlayerLook.describe(PlayerLook.get_fur(fighter.look))
+		counts[called] = counts.get(called, 0) + 1
+		_names[fighter] = called if counts[called] == 1 else "%s %d" % [called, counts[called]]
+
+
+## Call when the player has picked new colours.
+func dress_player() -> void:
+	_dress_player(_ids[player])
+	refresh_names()
 
 
 func _add_puppet(id: int) -> Puppet:
 	var puppet := Puppet.new()
-	if id >= FIRST_BOT_ID:
-		puppet.avatar.fur = FRIEND_COLORS[(id - FIRST_BOT_ID) % FRIEND_COLORS.size()]
-	else:
-		puppet.avatar.fur = HUMAN_COLORS[(id - 1) % HUMAN_COLORS.size()]
+	puppet.set_look(_get_bot_look(id) if id >= FIRST_BOT_ID else PlayerLook.get_default(id))
 	add_child(puppet)
 	puppet.passed_on.connect(_on_puppet_passed_on.bind(puppet))
 	_add_fighter(puppet, id)
@@ -569,9 +580,15 @@ func _on_puppet_passed_on(
 	told.emit(_ids[puppet], kind, push, amount, _ids.get(by, 0))
 
 
-## Gives the player the colour that everyone else sees them in.
+## Gives the player the colours they chose, or some that nobody else starts with.
 func _dress_player(id: int) -> void:
-	player.avatar.set_fur(HUMAN_COLORS[(id - 1) % HUMAN_COLORS.size()])
+	var chosen := player.chosen_look
+	player.set_look(chosen if chosen != "" else PlayerLook.get_default(id))
+
+
+func _get_bot_look(id: int) -> String:
+	var fur := FRIEND_COLORS[(id - FIRST_BOT_ID) % FRIEND_COLORS.size()]
+	return PlayerLook.pack(fur, PlayerLook.match_face(fur))
 
 
 ## Adds or removes bots, depending on how many people are playing.
@@ -587,7 +604,7 @@ func _fill_with_bots() -> void:
 		friend.player = player
 		friend.brute = brute
 		friend.rivals = _fighters
-		friend.avatar.fur = FRIEND_COLORS[i]
+		friend.set_look(_get_bot_look(FIRST_BOT_ID + i))
 		friend.position = FRIEND_STARTS[i] + Vector3.UP * 0.75
 		add_child(friend)
 		friends.append(friend)
@@ -625,6 +642,16 @@ func _start_showdown() -> void:
 		fighter.health.can_heal = false
 	for friend in friends:
 		friend.is_showdown = true
+
+
+## Spreads out the plates that are left, so that the round ends on time.
+func _get_zap_gap() -> float:
+	var plates := 0
+	for fighter in _fighters:
+		if fighter.alive:
+			plates += fighter.health.plates
+	var time_left := maxf(ROUND_SECONDS - round_time, 0.0)
+	return clampf(time_left / maxi(plates, 1), 0.2, 3.0)
 
 
 ## One at a time, so that somebody is always left to win.

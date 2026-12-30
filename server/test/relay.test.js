@@ -18,6 +18,7 @@ function join(path) {
     const split = text.indexOf("|");
     deliver({ from: Number(text.slice(0, split)), text: text.slice(split + 1) });
   });
+  socket.on("error", () => {});
   socket.on("close", (code) => deliver({ closed: code }));
   player.read = () =>
     new Promise((resolve, reject) => {
@@ -53,6 +54,14 @@ assert.deepEqual(await third.read(), { from: 1, text: "every|one" });
 await pause(200);
 assert.equal(guest.inbox.length + host.inbox.length + third.inbox.length, 0);
 console.log("ok    messages only reach who they are for");
+
+const lettered = join(`/room/${code}A?v=12`);
+assert.equal((await lettered.readJson()).id, 1);
+lettered.socket.close();
+for (const bad of ["12a4", "123", "123456", "12-4"]) {
+  assert.equal((await join(`/room/${bad}?v=12`).read()).closed, 1006);
+}
+console.log("ok    codes can have letters, and bad ones are refused");
 
 const outdated = join(`/room/${code}?v=11`);
 assert.deepEqual(await outdated.readJson(), { t: "refused", why: "version" });

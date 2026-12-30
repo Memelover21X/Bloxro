@@ -170,7 +170,7 @@ func _fly(item: Scrap, delta: float, fighters: Array) -> void:
 	item.spin(delta)
 	if is_guest and item.trust_time <= 0.0:
 		return  # The host sends where it is.
-	item.velocity += Vector3.DOWN * 9.8 * delta
+	item.velocity += Vector3.DOWN * GreyboxLevel.GRAVITY * delta
 	var from := item.global_position
 	var to := from + item.velocity * delta
 	if not is_guest:

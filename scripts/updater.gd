@@ -21,7 +21,8 @@ const LOOSE_FILES: Array[String] = [
 	"project.godot", "export_presets.cfg", "README.md", "files.txt"
 ]
 const FILE_TYPES: Array[String] = [
-	"gd", "tscn", "tres", "godot", "cfg", "md", "txt", "sh", "png", "jpg", "ogg", "wav", "glb"
+	"gd", "tscn", "tres", "godot", "cfg", "md", "txt", "sh", "png", "jpg", "ogg", "wav",
+	"glb", "ttf", "otf"
 ]
 const MOST_FILES := 2000
 const BIGGEST_DOWNLOAD := 200 * 1024 * 1024
