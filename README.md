@@ -73,9 +73,20 @@ their colour above their heads. Bots leave as real players arrive. Only position
 colours are sent, and nobody can be hurt there. See `scripts/shared_base.gd`.
 
 Both lead to that game's lobby. Poke a board there to vote for a map before the 20
-seconds run out; B ends the vote early. The three maps share one layout and differ in
-lighting and fog. They are listed in `scripts/map_styles.gd`. When a match ends, everyone
+seconds run out; B ends the vote early. There are four to choose from, listed in
+`scripts/map_styles.gd`. The Factory, Blackout and Meltdown share one layout, with different
+lighting. The Backrooms is a maze of its own. When a match ends, everyone
 goes back to the lobby. **Back to base** leaves it.
+
+## The Backrooms
+
+A maze of 36 yellow rooms with a low ceiling, in `scripts/backrooms.gd`. Its walls are
+written as letters in `ACROSS` and `DOWN`, so the maze can be changed there.
+
+- Five rooms are closets. The only ways in are crawl holes and narrow gaps, which the
+  brute can't fit through. Each has two exits.
+- The lights blink and then fail twice a round, at 16 and 38 seconds, for everyone at once.
+- The orange pillars can be climbed, but nobody can stand on top of anything.
 
 ## Game modes
 
@@ -200,5 +211,6 @@ list and in the game. Set it with `tools/set_version.sh <number>`.
     godot --headless --path . res://tests/test_hunt.tscn
     godot --headless --path . res://tests/test_hub.tscn
     godot --headless --path . res://tests/test_looks.tscn
+    godot --headless --path . res://tests/test_backrooms.tscn
 
 .

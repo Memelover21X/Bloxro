@@ -28,7 +28,6 @@ const SUDDEN_DEATH_TIME := 45.0
 ## Sudden death comes this soon after the last player dies, so nobody waits long.
 const GHOST_WAIT := 6.0
 const BREAK_SECONDS := 6.0
-const BRUTE_START := Vector3(-23, 0, -23)
 ## With fewer players than this, bots make up the numbers.
 const FEWEST_FIGHTERS := 4
 ## Everyone has a number, which is the same on every headset. Players are 1 to
@@ -40,11 +39,6 @@ const BRUTE_ID := 200
 const ENTRY_SIZE := 8
 const FLAG_ALIVE := 1
 const FLAG_SAFE := 2
-## Where players start in the map. The first is only used if none is set.
-const HUMAN_STARTS: Array[Vector3] = [
-	Vector3(0, 1, 4), Vector3(-9, 1, 0), Vector3(9, 1, 5), Vector3(-7, 1, 15),
-	Vector3(12, 1, 15), Vector3(-10, 1, -16), Vector3(9, 1, -16), Vector3(0, 1, 23)
-]
 const LOBBY_STARTS: Array[Vector3] = [
 	Lobby.PLAYER_START, Vector3(1.5, 1, 62.5), Vector3(-1.5, 1, 62.5), Vector3(3, 1, 63.5),
 	Vector3(-3, 1, 63.5), Vector3(1.5, 1, 64.5), Vector3(-1.5, 1, 64.5), Vector3(0, 1, 64.5)
@@ -53,10 +47,10 @@ const FRIEND_COLORS: Array[Color] = [
 	Color(0.9, 0.45, 0.1), Color(0.5, 0.25, 0.75), Color(0.85, 0.7, 0.1)
 ]
 const FRIEND_NAMES: Array[String] = ["Orange", "Purple", "Yellow"]
-const FRIEND_STARTS: Array[Vector3] = [Vector3(9, 0, 0), Vector3(-9, 0, 10), Vector3(7, 0, 14)]
 
 var level: GreyboxLevel
 var player: ArmPlayer
+## Where the host starts in the factory.
 var player_start := Vector3.ZERO
 var brute_enabled := true
 ## A BruteBot, or a BrutePuppet for guests.
@@ -119,7 +113,7 @@ func _ready() -> void:
 	if brute_enabled:
 		brute = BruteBot.new()
 		brute.level = level
-		brute.position = BRUTE_START + Vector3.UP * 1.5
+		brute.position = level.map.brute_start + Vector3.UP * 1.5
 		brute.prey = _fighters
 		add_child(brute)
 		_ids[brute] = BRUTE_ID
@@ -227,7 +221,7 @@ func _clear_match(new_phase: Phase) -> void:
 		scores[fighter] = 0
 	_fill_with_bots()
 	if brute != null:
-		brute.go_to_sleep(BRUTE_START)
+		brute.go_to_sleep(level.map.brute_start)
 		brute.paused = true
 
 
@@ -248,7 +242,14 @@ func open_lobby() -> void:
 func get_safe_place() -> Vector3:
 	if phase == Phase.HUB:
 		return Hub.PLAYER_START
-	return player_start if phase == Phase.PLAYING else Lobby.PLAYER_START
+	return _get_start(0) if phase == Phase.PLAYING else Lobby.PLAYER_START
+
+
+## Where the players start a round, in the order that they joined.
+func _get_start(index: int) -> Vector3:
+	if index == 0 and level.map_index == GreyboxLevel.FACTORY:
+		return player_start
+	return level.map.player_starts[index % level.map.player_starts.size()]
 
 
 ## Puts everyone back at their starting places.
@@ -264,14 +265,14 @@ func start_round() -> void:
 	_apply_roles()
 	for i in _humans.size():
 		if _humans[i] == hunt.hunter:
-			_humans[i].revive(BRUTE_START + Vector3.UP * 1.6)
+			_humans[i].revive(level.map.brute_start + Vector3.UP * 1.6)
 		else:
-			_humans[i].revive(player_start if i == 0 else HUMAN_STARTS[i % HUMAN_STARTS.size()])
+			_humans[i].revive(_get_start(i))
 	for i in friends.size():
-		friends[i].revive(FRIEND_STARTS[i])
+		friends[i].revive(level.map.bot_starts[i])
 	if brute != null:
 		if hunt.hunter == null:
-			brute.go_to_sleep(BRUTE_START)
+			brute.go_to_sleep(level.map.brute_start)
 		else:
 			brute.bench()
 	_update_lock()
@@ -362,7 +363,7 @@ func add_guest(id: int) -> void:
 			_vote_time = maxf(_vote_time, 12.0)
 	else:
 		# They watch until the next round.
-		guest.become_ghost(HUMAN_STARTS[(_humans.size() - 1) % HUMAN_STARTS.size()])
+		guest.become_ghost(_get_start(_humans.size() - 1))
 
 
 func remove_guests() -> void:
@@ -612,7 +613,7 @@ func _fill_with_bots() -> void:
 		friend.brute = brute
 		friend.rivals = _fighters
 		friend.set_look(_get_bot_look(FIRST_BOT_ID + i))
-		friend.position = FRIEND_STARTS[i] + Vector3.UP * 0.75
+		friend.position = level.map.bot_starts[i] + Vector3.UP * 0.75
 		add_child(friend)
 		friends.append(friend)
 		_add_fighter(friend, FIRST_BOT_ID + i)

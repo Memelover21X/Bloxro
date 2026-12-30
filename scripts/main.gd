@@ -28,6 +28,7 @@ var _updater := Updater.new()
 var _update_panel := UpdatePanel.new()
 var _is_update_confirmed := false
 var _normal_light := 0.0
+var _normal_light_color := Color.WHITE
 var _voice: VoiceMeter
 var _dread := Dread.new()
 var _blood_view := BloodView.new()
@@ -77,6 +78,10 @@ func _load_game() -> void:
 	MonkeyModel.prepare()
 	_level = GreyboxLevel.new()
 	add_child(_level)
+	_loading.set_progress(0.15, "Building the backrooms...")
+	await _wait(0.4)
+	_level.prepare_map(GreyboxLevel.BACKROOMS)
+	await _wait(0.1)
 	add_child(_lobby)
 	_lobby.build(_level)
 	add_child(_exit_panel)
@@ -119,6 +124,7 @@ func _load_game() -> void:
 	await _wait(1.0)
 
 	_normal_light = environment.ambient_light_energy
+	_normal_light_color = environment.ambient_light_color
 	_settings.changed.connect(_on_settings_changed)
 	_apply_settings()
 	_loading.set_progress(1.0, "It knows you're here.")
@@ -277,13 +283,31 @@ func _physics_process(delta: float) -> void:
 	_update_labels()
 
 
-## The base is so big that the usual fog would hide its far end.
+## Sets the fog and the light for wherever the player is.
 func _clear_the_air() -> void:
-	if _match.phase == BotMatch.Phase.HUB:
-		environment.fog_density = 0.012
-		environment.fog_light_color = MapStyles.ALL[0]["fog_color"]
-	elif _match.phase == BotMatch.Phase.LOBBY:
-		environment.fog_density = 0.03
+	var style := MapStyles.ALL[0]
+	var fog: float = 0.012  # The base is big, so it has less.
+	if _match.phase == BotMatch.Phase.LOBBY:
+		fog = 0.03
+	elif _match.phase != BotMatch.Phase.HUB:
+		style = MapStyles.ALL[_match.style_index]
+		fog = style["fog_density"]
+	environment.fog_density = fog
+	environment.fog_light_color = style["fog_color"]
+
+	var light := _normal_light
+	var backrooms := _level.map.backrooms
+	if style.has("room_light") and backrooms != null:
+		var power := Backrooms.get_power(_match.round_time)
+		backrooms.show_power(power)
+		light = style["room_light"] * power
+		environment.fog_light_color = style["fog_color"] * power
+		environment.ambient_light_color = style["room_color"]
+	else:
+		environment.ambient_light_color = _normal_light_color
+		if backrooms != null:
+			backrooms.silence()
+	environment.ambient_light_energy = minf(light * _settings.get_light(), 1.1)
 
 
 func _poke_panels() -> void:
@@ -356,7 +380,6 @@ func _apply_settings() -> void:
 	_match.dress_player()
 	_show_look()
 	_comfort_view.strength = _settings.get_comfort()
-	environment.ambient_light_energy = _normal_light * _settings.get_light()
 	# The microphone is only opened if the player wants to be heard.
 	var is_heard := brute_enabled and _settings.get_index("voice") == 1
 	if is_heard and _voice == null:
@@ -371,8 +394,6 @@ func _apply_settings() -> void:
 func _on_travelling(style: Dictionary) -> void:
 	_loading.open(style["name"], "Entering...")
 	_loading.set_progress(1.0, "Entering...")
-	environment.fog_light_color = style["fog_color"]
-	environment.fog_density = style["fog_density"]
 
 
 ## Poses the copy behind the mirror frame, while the player stands near it.
@@ -380,6 +401,7 @@ func _update_reflection() -> void:
 	var head := player.get_head()
 	var gap := head.origin.x - GreyboxLevel.MIRROR_X
 	var is_near := gap > 0.0 and gap < 5.0 and absf(head.origin.z - 4.0) < 2.5
+	is_near = is_near and _level.map_index == GreyboxLevel.FACTORY
 	_reflection.visible = is_near and player.alive and not player.is_brute
 	if not _reflection.visible:
 		return

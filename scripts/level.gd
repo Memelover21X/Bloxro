@@ -1,6 +1,7 @@
 class_name GreyboxLevel
 extends Node3D
-## Grey-box movement course, built from plain boxes.
+## Everything solid in the game. It builds the maps and shows one at a time. This file
+## has the factory, which is built from plain boxes.
 
 enum Surface { NORMAL, CLIMBABLE, SLICK }
 
@@ -20,6 +21,8 @@ const CRAWL_HEIGHT := 1.3
 const MIRROR_X := -3.0
 ## A faint glow, so that players can still tell the walls apart in the dark.
 const GLOW := {Surface.NORMAL: 0.0, Surface.CLIMBABLE: 0.05, Surface.SLICK: 0.08}
+const FACTORY := 0
+const BACKROOMS := 1
 const LAMP_SPOTS: Array[Vector3] = [
 	Vector3(-1, 4.5, 6), Vector3(-15, 5, -14), Vector3(15, 6.5, -14),
 	Vector3(-18, 5, 6), Vector3(17, 5, 10), Vector3(0, 4.5, 23),
@@ -27,17 +30,54 @@ const LAMP_SPOTS: Array[Vector3] = [
 ## How much of a sideways push slides off, instead of moving the player.
 const SLIP := {Surface.NORMAL: 0.03, Surface.CLIMBABLE: 0.03, Surface.SLICK: 0.8}
 
-## Every solid box except the outer walls, for the bots to plan with.
+## The map in use now.
+var map: LevelMap = null
+var map_index := -1
+## The current map's boxes and hiding places. See LevelMap.
 var boxes: Array[AABB] = []
-## Good places to run to: tunnels, back rooms and tower tops.
 var escape_spots: Array[Vector3] = []
 
-var _lamps: Array[FailingLamp] = []
-var _small_grid := AStarGrid2D.new()
-var _big_grid := AStarGrid2D.new()
+var _maps := {}
+## The map being built, or null.
+var _building: LevelMap = null
 
 
 func _ready() -> void:
+	use_map(FACTORY)
+
+
+## Builds a map without showing it. Call this while loading, as it takes a moment.
+func prepare_map(index: int) -> void:
+	if _maps.has(index):
+		return
+	_building = LevelMap.new()
+	_maps[index] = _building
+	if index == FACTORY:
+		_build_factory()
+	else:
+		Backrooms.new().build(self, _building)
+	_map_floor(_building.small_grid, 0.3, 1.1)
+	_map_floor(_building.big_grid, 0.7, 2.4)
+	if _building.backrooms != null:
+		_building.backrooms.block_closets()
+	_building = null
+
+
+## Swaps to another map. The base and the lobby stay.
+func use_map(index: int) -> void:
+	if index == map_index:
+		return
+	prepare_map(index)
+	if map != null:
+		remove_child(map.root)
+	map = _maps[index]
+	map_index = index
+	boxes = map.boxes
+	escape_spots = map.escape_spots
+	add_child(map.root)
+
+
+func _build_factory() -> void:
 	_build_room()
 	_build_climbing_tower()
 	_build_wall_jump_corridor()
@@ -46,31 +86,54 @@ func _ready() -> void:
 	_build_mirror()
 	_build_escape_routes()
 	_build_mood()
-	_map_floor(_small_grid, 0.3, 1.1)
-	_map_floor(_big_grid, 0.7, 2.4)
+	_place_everyone()
 
 
+## Gets a map from MapStyles ready to play in.
 func set_style(style: Dictionary) -> void:
-	for lamp in _lamps:
+	use_map(style["map"])
+	for lamp in map.lamps:
 		lamp.set_style(style["lamp_color"], style["lamp_energy"])
 
 
-## Adds a solid box. `base` is the middle of its underside.
+## Adds a solid box that can be seen. `base` is the middle of its underside.
 func add_box(base: Vector3, size: Vector3, surface := Surface.NORMAL) -> StaticBody3D:
+	var body := add_solid(base, size, surface)
+	body.add_child(_make_visual(size, surface))
+	return body
+
+
+## Adds a solid box that can't be seen.
+func add_solid(base: Vector3, size: Vector3, surface := Surface.NORMAL) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.position = base + Vector3.UP * size.y * 0.5
-	if absf(base.x) < HALF_SIZE and absf(base.z) < HALF_SIZE and base.y >= 0.0:
-		boxes.append(AABB(base - Vector3(size.x, 0, size.z) * 0.5, size))
+	var is_inside := absf(base.x) < HALF_SIZE and absf(base.z) < HALF_SIZE and base.y >= 0.0
+	if _building != null and is_inside:
+		_building.boxes.append(AABB(base - Vector3(size.x, 0, size.z) * 0.5, size))
 	body.collision_layer = 5 if surface == Surface.CLIMBABLE else 1
 	body.collision_mask = 0
 	body.set_meta("slip", SLIP[surface])
-
 	var shape := BoxShape3D.new()
 	shape.size = size
 	var collider := CollisionShape3D.new()
 	collider.shape = shape
 	body.add_child(collider)
+	_get_parent_for_parts().add_child(body)
+	return body
 
+
+## Adds only what a box looks like.
+func add_looks(base: Vector3, size: Vector3, surface: Surface) -> void:
+	var visual := _make_visual(size, surface)
+	visual.position = base + Vector3.UP * size.y * 0.5
+	_get_parent_for_parts().add_child(visual)
+
+
+func _get_parent_for_parts() -> Node3D:
+	return _building.root if _building != null else self
+
+
+func _make_visual(size: Vector3, surface: Surface) -> MeshInstance3D:
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	var material := StandardMaterial3D.new()
@@ -82,10 +145,7 @@ func add_box(base: Vector3, size: Vector3, surface := Surface.NORMAL) -> StaticB
 	mesh.material = material
 	var visual := MeshInstance3D.new()
 	visual.mesh = mesh
-	body.add_child(visual)
-
-	add_child(body)
-	return body
+	return visual
 
 
 func _build_room() -> void:
@@ -115,27 +175,27 @@ func _build_climbing_tower() -> void:
 			var shift := 0.3 if row % 2 == 0 else -0.3
 			hold.position = Vector3(-1.8 + 1.2 * column + shift, 0.6 + 0.8 * row, -9.48)
 			hold.material_override = material
-			add_child(hold)
-	_add_sign("CLIMB 10 m\nHold grip on the wall and pull down", Vector3(0, 2.2, -9.4), 0.0)
+			_building.root.add_child(hold)
+	add_scrawl("CLIMB 10 m\nHold grip on the wall and pull down", Vector3(0, 2.2, -9.4), 0.0)
 
 
 func _build_wall_jump_corridor() -> void:
 	add_box(Vector3(12, 0, -8), Vector3(0.5, 7, 8))
 	add_box(Vector3(14.1, 0, -8), Vector3(0.5, 5, 8))
 	add_box(Vector3(16.35, 0, -8), Vector3(4, 5, 8))
-	_add_sign("WALL JUMP\nPush off one side, then the other", Vector3(13.05, 2.6, -3.9), 0.0)
+	add_scrawl("WALL JUMP\nPush off one side, then the other", Vector3(13.05, 2.6, -3.9), 0.0)
 
 
 func _build_fling_course() -> void:
 	for i in 4:
 		var base := Vector3(-14, 0, 8.0 - 5.0 * i)
 		add_box(base, Vector3(3, 2.5 + 1.5 * i, 2), Surface.CLIMBABLE)
-	_add_sign("FLING\nPull hard and let go to launch", Vector3(-14, 1.6, 9.1), 0.0)
+	add_scrawl("FLING\nPull hard and let go to launch", Vector3(-14, 1.6, 9.1), 0.0)
 
 
 func _build_slick_wall() -> void:
 	add_box(Vector3(12, 0, 8), Vector3(6, 6, 1), Surface.SLICK)
-	_add_sign("SLICK\nYou can push off this, but not grab it", Vector3(12, 1.6, 8.6), 0.0)
+	add_scrawl("SLICK\nYou can push off this, but not grab it", Vector3(12, 1.6, 8.6), 0.0)
 
 
 ## Failing lamps, hanging cables and old stains. None of it can be touched.
@@ -144,8 +204,8 @@ func _build_mood() -> void:
 	for spot in LAMP_SPOTS:
 		var lamp := FailingLamp.new()
 		lamp.position = spot
-		add_child(lamp)
-		_lamps.append(lamp)
+		_building.root.add_child(lamp)
+		_building.lamps.append(lamp)
 		_add_scenery(spot + Vector3.UP * 5.2, Vector3(0.03, 10.0, 0.03), Color(0.05, 0.05, 0.05))
 	var random := RandomNumberGenerator.new()
 	random.seed = 7
@@ -170,7 +230,7 @@ func _add_scenery(at: Vector3, size: Vector3, color: Color, is_round := false) -
 	part.material_override = material
 	part.position = at
 	part.scale = size
-	add_child(part)
+	_building.root.add_child(part)
 
 
 func _make_hold_material() -> StandardMaterial3D:
@@ -190,7 +250,7 @@ func _build_mirror() -> void:
 	# An unseen pane stops players from climbing through.
 	var pane := add_box(Vector3(MIRROR_X, 0, 4), Vector3(0.05, 2.4, 2.5), Surface.SLICK)
 	(pane.get_child(1) as MeshInstance3D).visible = false
-	_add_sign("MIRROR", Vector3(MIRROR_X + 0.1, 2.75, 4), PI / 2.0)
+	add_scrawl("MIRROR", Vector3(MIRROR_X + 0.1, 2.75, 4), PI / 2.0)
 
 
 ## Ways to lose the brute: gaps it can't fit through, and high places it is
@@ -208,18 +268,18 @@ func _build_escape_routes() -> void:
 		var hole := Vector3(-9.0 + 9.0 * i, 0, wall_z)
 		var above := Vector3.UP * CRAWL_HEIGHT
 		add_box(hole + above, Vector3(1.4, 4.0 - CRAWL_HEIGHT, 0.6))
-		_add_sign("CRAWL", hole + Vector3(0, 1.7, -0.35), PI)
-		escape_spots.append(hole + Vector3(0, 0.75, 4.0))
+		add_scrawl("CRAWL", hole + Vector3(0, 1.7, -0.35), PI)
+		_building.escape_spots.append(hole + Vector3(0, 0.75, 4.0))
 
 	# A second tall tower, joined to the first by a narrow bridge.
 	add_box(Vector3(0, 0, -23.5), Vector3(5, 10, 5), Surface.CLIMBABLE)
 	add_box(Vector3(0, 9.7, -17.75), Vector3(1.2, 0.3, 6.5))
-	escape_spots.append(Vector3(0, 10.75, -12))
+	_building.escape_spots.append(Vector3(0, 10.75, -12))
 
 	add_box(Vector3(20, 0, -20), Vector3(4, 7, 4), Surface.CLIMBABLE)
-	escape_spots.append(Vector3(20, 7.75, -20))
+	_building.escape_spots.append(Vector3(20, 7.75, -20))
 	add_box(Vector3(-21, 0, 12), Vector3(4, 5, 4), Surface.CLIMBABLE)
-	escape_spots.append(Vector3(-21, 5.75, 12))
+	_building.escape_spots.append(Vector3(-21, 5.75, 12))
 
 
 ## A low tunnel running along Z, open at both ends.
@@ -227,13 +287,27 @@ func _build_tunnel(middle: Vector3, length: float) -> void:
 	for side: float in [-1.0, 1.0]:
 		add_box(middle + Vector3(0.95 * side, 0, 0), Vector3(0.3, CRAWL_HEIGHT, length))
 	add_box(middle + Vector3.UP * CRAWL_HEIGHT, Vector3(2.2, 0.3, length))
-	_add_sign("TUNNEL", middle + Vector3(0, 1.9, length * 0.5), 0.0)
-	escape_spots.append(middle + Vector3.UP * 0.75)
+	add_scrawl("TUNNEL", middle + Vector3(0, 1.9, length * 0.5), 0.0)
+	_building.escape_spots.append(middle + Vector3.UP * 0.75)
+
+
+func _place_everyone() -> void:
+	_building.player_starts = [
+		Vector3(0, 1, 4), Vector3(-9, 1, 0), Vector3(9, 1, 5), Vector3(-7, 1, 15),
+		Vector3(12, 1, 15), Vector3(-10, 1, -16), Vector3(9, 1, -16), Vector3(0, 1, 23)
+	]
+	_building.bot_starts = [Vector3(9, 0, 0), Vector3(-9, 0, 10), Vector3(7, 0, 14)]
+	_building.brute_start = Vector3(-23, 0, -23)
+	_building.scrap_spots = [
+		Vector3(1.2, 0, 6.5), Vector3(-6, 0, 3), Vector3(8, 0, -2), Vector3(-19, 0, -3),
+		Vector3(19, 0, 2), Vector3(-4, 0, 17), Vector3(5, 0, 21), Vector3(-10, 0, -20),
+		Vector3(12, 0, -22), Vector3(17, 0, 17)
+	]
 
 
 ## A walking route along the floor. It ends as close as it can get to `to`.
 func find_path(from: Vector3, to: Vector3, big: bool) -> PackedVector3Array:
-	var grid := _big_grid if big else _small_grid
+	var grid := map.big_grid if big else map.small_grid
 	var path := PackedVector3Array()
 	var ids := grid.get_id_path(_free_cell(from, grid), _free_cell(to, grid), true)
 	for id in ids:
@@ -242,7 +316,7 @@ func find_path(from: Vector3, to: Vector3, big: bool) -> PackedVector3Array:
 
 
 func nearest_free(point: Vector3, big: bool) -> Vector3:
-	return _cell_middle(_free_cell(point, _big_grid if big else _small_grid))
+	return _cell_middle(_free_cell(point, map.big_grid if big else map.small_grid))
 
 
 ## The highest surface under `point` that is no higher than `limit`.
@@ -264,6 +338,8 @@ func box_at(point: Vector3) -> int:
 
 ## The index of the standing box to climb to get to `point`, or -1.
 func box_near(point: Vector3, margin: float) -> int:
+	if map.is_flat:
+		return -1
 	var best := -1
 	var best_gap := INF
 	for i in boxes.size():
@@ -328,7 +404,7 @@ func _map_floor(grid: AStarGrid2D, radius: float, height: float) -> void:
 	grid.fill_solid_region(Rect2i(0, count - rim, count, rim))
 	grid.fill_solid_region(Rect2i(0, 0, rim, count))
 	grid.fill_solid_region(Rect2i(count - rim, 0, rim, count))
-	for box in boxes:
+	for box in _building.boxes:
 		if box.position.y >= height:
 			continue
 		var area := box.grow(radius)
@@ -344,17 +420,22 @@ func _cells_before(point: Vector3) -> Vector2i:
 	)
 
 
+## The cell that a point is in.
+func get_cell(point: Vector3) -> Vector2i:
+	var last := int(HALF_SIZE * 2.0 / CELL) - 1
+	return Vector2i(
+		clampi(floori((point.x + HALF_SIZE) / CELL), 0, last),
+		clampi(floori((point.z + HALF_SIZE) / CELL), 0, last)
+	)
+
+
 func _cell_middle(id: Vector2i) -> Vector3:
 	return Vector3((id.x + 0.5) * CELL - HALF_SIZE, 0.0, (id.y + 0.5) * CELL - HALF_SIZE)
 
 
 ## The nearest cell that isn't blocked, searching outwards in rings.
 func _free_cell(point: Vector3, grid: AStarGrid2D) -> Vector2i:
-	var last := int(HALF_SIZE * 2.0 / CELL) - 1
-	var start := Vector2i(
-		clampi(floori((point.x + HALF_SIZE) / CELL), 0, last),
-		clampi(floori((point.z + HALF_SIZE) / CELL), 0, last)
-	)
+	var start := get_cell(point)
 	for ring in 16:
 		var best := Vector2i(-1, -1)
 		var best_gap := INF
@@ -375,7 +456,8 @@ func _free_cell(point: Vector3, grid: AStarGrid2D) -> Vector2i:
 	return start
 
 
-func _add_sign(text: String, at: Vector3, yaw: float) -> void:
+## Words on a wall. They face +Z, turned by `yaw`.
+func add_scrawl(text: String, at: Vector3, yaw: float) -> void:
 	var label := Label3D.new()
 	label.text = text
 	label.position = at
@@ -383,4 +465,4 @@ func _add_sign(text: String, at: Vector3, yaw: float) -> void:
 	label.pixel_size = 0.006
 	label.outline_size = 12
 	label.modulate = Color(0.75, 0.2, 0.15)
-	add_child(label)
+	_building.root.add_child(label)

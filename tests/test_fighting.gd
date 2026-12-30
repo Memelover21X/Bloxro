@@ -45,7 +45,7 @@ func _ready() -> void:
 
 func _test_lobby() -> void:
 	_check("everyone starts in the lobby", _match.phase == BotMatch.Phase.LOBBY)
-	_player.teleport(Vector3(0.0, 0.75, 55.1))
+	_player.teleport(Vector3(-1.0, 0.75, 55.1))
 	_swing(0.1, false)
 	_match.tick(DT)
 	_check("poking a board votes for it", _match.lobby.count_votes(1) == 1)

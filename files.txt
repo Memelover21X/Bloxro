@@ -9,6 +9,7 @@ scenes/monkey.glb
 scenes/player.tscn
 scripts/arm_bend.gd
 scripts/arm_player.gd
+scripts/backrooms.gd
 scripts/blood_art.gd
 scripts/blood_view.gd
 scripts/bot_match.gd
@@ -31,6 +32,7 @@ scripts/hub.gd
 scripts/hunt.gd
 scripts/keyboard_panel.gd
 scripts/level.gd
+scripts/level_map.gd
 scripts/loading_screen.gd
 scripts/lobby.gd
 scripts/main.gd
@@ -53,6 +55,8 @@ scripts/statue_panel.gd
 scripts/update_panel.gd
 scripts/updater.gd
 scripts/voice_meter.gd
+tests/test_backrooms.gd
+tests/test_backrooms.tscn
 tests/test_bots.gd
 tests/test_bots.tscn
 tests/test_fighting.gd

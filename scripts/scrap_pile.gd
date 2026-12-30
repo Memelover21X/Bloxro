@@ -8,11 +8,7 @@ signal crashed(at: Vector3, loudness: float)
 ## For guests: asks the host to pick up ("pick") or throw ("toss") something.
 signal asked(kind: String, item_id: int, push: Vector3, hand: int)
 
-const SPOTS: Array[Vector3] = [
-	Vector3(1.2, 0, 6.5), Vector3(-6, 0, 3), Vector3(8, 0, -2), Vector3(-19, 0, -3),
-	Vector3(19, 0, 2), Vector3(-4, 0, 17), Vector3(5, 0, 21), Vector3(-10, 0, -20),
-	Vector3(12, 0, -22), Vector3(17, 0, 17)
-]
+const COUNT := 10
 const REACH := 0.2
 const RADIUS := 0.07
 const MAX_SPEED := 14.0
@@ -32,18 +28,20 @@ var items: Array[Scrap] = []
 
 
 func _ready() -> void:
-	for i in SPOTS.size():
+	for i in COUNT:
 		var item := Scrap.new()
 		item.is_bottle = i % 3 != 2
-		item.home = SPOTS[i] + Vector3.UP * (0.12 if item.is_bottle else 0.07)
 		add_child(item)
-		item.go_home()
 		items.append(item)
+	reset()
 
 
+## Puts everything back, where it belongs in the current map.
 func reset() -> void:
-	for item in items:
-		item.go_home()
+	for i in items.size():
+		var height := 0.12 if items[i].is_bottle else 0.07
+		items[i].home = level.map.scrap_spots[i] + Vector3.UP * height
+		items[i].go_home()
 
 
 ## `fighters` are the people that a throw can hit.

@@ -76,6 +76,20 @@ static func _ring(notes: Array[float], fade: float, crackle: float) -> AudioStre
 	return _to_stream(samples)
 
 
+## Old strip lights: mains hum with a rough edge. It loops exactly each second.
+static func buzz() -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	for i in RATE:
+		var time := float(i) / RATE
+		var hum := sin(TAU * 100.0 * time) + 0.6 * sin(TAU * 200.0 * time)
+		var edge := 0.35 * sin(TAU * 700.0 * time) + 0.25 * sin(TAU * 1100.0 * time)
+		samples.append((hum + edge * (0.7 + 0.3 * sin(TAU * 2.0 * time))) * 0.35)
+	var stream := _to_stream(samples)
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_end = samples.size()
+	return stream
+
+
 ## Two soft beats.
 static func heartbeat() -> AudioStreamWAV:
 	var samples := PackedFloat32Array()

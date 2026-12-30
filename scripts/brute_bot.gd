@@ -265,9 +265,12 @@ func hear(at: Vector3, loudness: float) -> void:
 func _hearing_margin(candidate: Node3D) -> float:
 	var ears := global_position
 	var carry: float = candidate.noise
+	var distance := ears.distance_to(candidate.global_position)
+	if carry <= distance:
+		return carry - distance  # Too quiet even without walls.
 	if not level.can_see(ears, candidate.global_position):
 		carry *= WALL_MUFFLING
-	return carry - ears.distance_to(candidate.global_position)
+	return carry - distance
 
 
 func _can_spot(candidate: Node3D) -> bool:

@@ -44,7 +44,7 @@ func _ready() -> void:
 
 func _test_vote() -> void:
 	_match.lobby.vote(_player, 1)
-	_match.lobby.vote(_player, 4)
+	_match.lobby.vote(_player, Lobby.FIRST_MODE + 1)
 	_check("map and mode votes are separate", _match.lobby.count_votes(1) == 1)
 	_match.skip()
 	_match.tick(DT)

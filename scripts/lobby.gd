@@ -11,8 +11,8 @@ const PLAYER_START := Vector3(0, 1.0, 62.5)
 const BOT_STARTS: Array[Vector3] = [Vector3(-4, 0, 61), Vector3(4, 0, 62), Vector3(-2, 0, 64)]
 const BOARD_SIZE := Vector3(1.7, 1.5, 0.25)
 ## Where each board is along the wall. The maps come first, then the modes.
-const BOARD_PLACES: Array[float] = [-2.3, 0.0, 2.3, -4.9, 4.9]
-const FIRST_MODE := 3
+const BOARD_PLACES: Array[float] = [-3.0, -1.0, 1.0, 3.0, -5.4, 5.4]
+const FIRST_MODE := 4
 const MODES: Array[Dictionary] = [
 	{"name": "LAST ONE ALIVE", "about": "Fight until one is left"},
 	{"name": "BE THE BRUTE", "about": "Take turns to hunt"},
@@ -55,7 +55,7 @@ func build(level: GreyboxLevel) -> void:
 		lamp.position = MIDDLE + Vector3(3.5 * side, 4.2, -1.0)
 		add_child(lamp)
 	var title := _make_label("VOTE FOR A MAP", 0.006)
-	title.position = _get_board_front(1) + Vector3(0, 1.35, 0.02)
+	title.position = MIDDLE + Vector3(0, BOARD_HEIGHT + 1.35, -HALF_DEPTH + BOARD_SIZE.z + 0.02)
 	title.modulate = Color(0.85, 0.12, 0.08)
 	for i in MODES.size():
 		var heading := _make_label("CHANGE GAME", 0.004)
