@@ -43,7 +43,6 @@ var _skip_button_down := false
 @onready var camera: XRCamera3D = $Player/XROrigin3D/XRCamera3D
 @onready var left_controller: XRController3D = $Player/XROrigin3D/LeftController
 @onready var right_controller: XRController3D = $Player/XROrigin3D/RightController
-@onready var wrist_label: Label3D = $Player/LeftHand/WristLabel
 @onready var torch: SpotLight3D = $Player/XROrigin3D/XRCamera3D/Torch
 @onready var message_label: Label3D = $Player/XROrigin3D/XRCamera3D/Message
 @onready var screen_label: Label = $DesktopHud/Label
@@ -254,6 +253,8 @@ func _physics_process(delta: float) -> void:
 	if not _is_loaded:
 		return
 	if _use_xr:
+		player.left.fingers = _read_fingers(left_controller)
+		player.right.fingers = _read_fingers(right_controller)
 		player.turn(right_controller.get_vector2("primary").x, delta)
 		player.step(
 			delta,
@@ -267,6 +268,8 @@ func _physics_process(delta: float) -> void:
 	else:
 		desktop.update(delta)
 		camera.transform = desktop.head
+		player.left.fingers = Vector3.ONE * float(desktop.grip)
+		player.right.fingers = player.left.fingers
 		player.step(delta, desktop.head, desktop.left, desktop.right, desktop.grip, desktop.grip)
 
 	if _voice != null and player.alive:
@@ -500,7 +503,21 @@ func _pulse_failing_grip() -> void:
 			controller.trigger_haptic_pulse("haptic", 0.0, 0.5, 0.03, 0.0)
 
 
+## How far each finger is bent. The trigger bends the first finger and the grip the
+## second. The thumb tucks in when it rests on a button or the stick.
+func _read_fingers(controller: XRController3D) -> Vector3:
+	var is_thumb_down := false
+	for place: String in ["ax_touch", "by_touch", "primary_touch"]:
+		is_thumb_down = is_thumb_down or controller.is_button_pressed(place)
+	var thumb := 1.0 if is_thumb_down else 0.0
+	return Vector3(controller.get_float("trigger"), controller.get_float("grip"), thumb)
+
+
+## The details are only for the desktop window.
 func _update_labels() -> void:
+	message_label.text = _match.get_message()
+	if _use_xr:
+		return
 	var layout := (
 		"Bloxro v%s\n%.1f m/s\nheight %.1f m\ngrip %d%%"
 		+ "\nhealth %d\nnoise %d m\nround %d, score %d"
@@ -515,9 +532,6 @@ func _update_labels() -> void:
 		_match.round_number,
 		_match.scores.get(player, 0),
 	]
-	wrist_label.text = stats
-	wrist_label.visible = player.alive
-	message_label.text = _match.get_message()
 	screen_label.text = (
 		_vr_problem
 		+ stats

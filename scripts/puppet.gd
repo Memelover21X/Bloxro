@@ -134,6 +134,8 @@ func set_pose(data: Variant) -> void:
 	_right = NetPack.read_hand(data, 10, LONGEST_ARM * size)
 	avatar.left_normal = NetPack.read_normal(data, 13)
 	avatar.right_normal = NetPack.read_normal(data, 16)
+	avatar.left_fingers = NetPack.read_fingers(data, 19)
+	avatar.right_fingers = NetPack.read_fingers(data, 22)
 	if not _has_pose:
 		_has_pose = true
 		global_position = _head.origin

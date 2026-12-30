@@ -185,10 +185,23 @@ BONES = [
     ("LeftUpperArm", None, SHOULDER, ARM_WAY), ("LeftLowerArm", None, ELBOW, ARM_WAY),
     ("LeftHand", None, WRIST, (0, -1, 0)),
 ]
+# Each finger's knuckle, middle joint and tip, from the left wrist. build_hand() has the same
+# shapes.
+FINGERS = {
+    "First": ((0.002, -0.088, 0), (0.011, -0.122, 0), (0.018, -0.15, 0)),
+    "Second": ((-0.038, -0.082, 0), (-0.056, -0.108, 0), (-0.07, -0.13, 0)),
+    "Thumb": ((0.05, -0.056, 0), (0.077, -0.072, 0), (0.1, -0.085, 0)),
+}
+for finger, joints in FINGERS.items():
+    knuckle, middle, tip = (np.array(joint) for joint in joints)
+    BONES += [
+        (f"Left{finger}1", "LeftHand", WRIST + knuckle, middle - knuckle),
+        (f"Left{finger}2", f"Left{finger}1", WRIST + middle, tip - middle),
+    ]
 FLIP = np.array([-1.0, 1.0, 1.0])
 BONES += [
-    (name.replace("Left", "Right"), None, np.array(place) * FLIP, np.array(way) * FLIP)
-    for name, _, place, way in BONES if name.startswith("Left")
+    (name.replace("Left", "Right"), parent and parent.replace("Left", "Right"), np.array(place) * FLIP, np.array(way) * FLIP)
+    for name, parent, place, way in BONES if name.startswith("Left")
 ]
 NAMES = [bone[0] for bone in BONES]
 
@@ -213,6 +226,30 @@ def on_arm(side):
         weights = np.zeros((len(points), len(BONES)))
         weights[:, NAMES.index(side + "UpperArm")] = 1 - fore
         weights[:, NAMES.index(side + "LowerArm")] = fore
+        return weights
+    return weigh
+
+
+def on_hand(side):
+    """Each point follows the finger that it is nearest to, past that finger's knuckle."""
+    def weigh(points):
+        flip = FLIP if side == "Right" else np.ones(3)
+        local = points * flip - WRIST
+        names = list(FINGERS)
+        joints = [np.array(FINGERS[name]) for name in names]
+        gaps = np.stack([rod(local, j[0], j[2], 0, 0) for j in joints])
+        nearest = gaps.argmin(0)
+        weights = np.zeros((len(points), len(BONES)))
+        for i, name in enumerate(names):
+            mine = nearest == i
+            knuckle, middle, tip = joints[i]
+            way = (tip - knuckle) / np.linalg.norm(tip - knuckle)
+            along = (local[mine] - knuckle) @ way
+            first = np.clip((along + 0.008) / 0.02, 0, 1)
+            second = np.clip((along - (middle - knuckle) @ way + 0.008) / 0.018, 0, 1)
+            weights[mine, NAMES.index(f"{side}{name}1")] = first * (1 - second)
+            weights[mine, NAMES.index(f"{side}{name}2")] = first * second
+            weights[mine, NAMES.index(side + "Hand")] = 1 - first
         return weights
     return weigh
 
@@ -447,7 +484,7 @@ def build_hand(side, is_brute):
     if side == "Right":
         points, normals, faces = points * FLIP, normals * FLIP, faces[:, ::-1]
     part = Part()
-    part.add(points, normals, FUR, on(side + "Hand")(points), faces)
+    part.add(points, normals, FUR, on_hand(side)(points), faces)
     return part
 
 

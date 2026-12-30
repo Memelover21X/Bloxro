@@ -95,6 +95,7 @@ func hit(life: int, push: Vector3, attacker: Node3D) -> void:
 
 
 func _think(delta: float) -> void:
+	_fists = 1.0 if _windup > 0.0 or _punch_time > 0.0 else 0.0
 	if lobby != null:
 		_wait_in_lobby(delta)
 		return

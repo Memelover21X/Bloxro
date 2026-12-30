@@ -13,6 +13,13 @@ const EYES := Vector3(0.0, 0.75, 0.0)
 const PALM := 0.05
 ## How much of the way a hand turns towards its new position each time.
 const HAND_EASE := 0.35
+## Each finger has two joints. Their angles when it is fully bent, in radians.
+const FINGERS: Array[String] = ["First", "Second", "Thumb"]
+const KNUCKLE_BEND := 1.35
+const TIP_BEND := 1.5
+## Even an open hand is a little curled, unless it is flat on something.
+const RELAXED := 0.12
+const FINGER_EASE := 0.4
 const SIDES: Array[String] = ["Left", "Right"]
 ## The palette's colours, in the order that the models expect. The first two are the
 ## fur and the face.
@@ -37,6 +44,11 @@ var _hands: Array[MeshInstance3D] = []
 var _wounds: Array[Array] = [[], []]
 ## How each hand is turned now, so that it can turn smoothly.
 var _hand_turns: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
+
+
+## How far the fingers should bend, and do now, for each hand. See MonkeyAvatar.
+var _wanted_bends: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _bends: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 
 
 ## Reads the files. Call this while loading, as it takes a moment.
@@ -112,6 +124,11 @@ func set_hand_materials(left: Material, right: Material) -> void:
 		_hands[1].material_override = right
 
 
+## Takes effect at the next pose().
+func bend_fingers(hands: Array[Vector3]) -> void:
+	_wanted_bends = hands
+
+
 func show_wounds(life: int) -> void:
 	for i in 2:
 		var is_open := life < Health.MAX_LIFE - i
@@ -171,6 +188,26 @@ func _pose_arm(index: int, palm: Vector3, normal: Vector3) -> void:
 	var turn := _get_hand_turn(hand, fingers, normal, outward).get_rotation_quaternion()
 	_hand_turns[index] = _hand_turns[index].slerp(turn, HAND_EASE)
 	_place(hand, wrist, Basis(_hand_turns[index]), 1.0)
+	_pose_fingers(index, normal != Vector3.ZERO)
+
+
+## Fingers stay straight on a surface, so that they never bend into it.
+func _pose_fingers(index: int, is_flat: bool) -> void:
+	var goal := Vector3.ZERO
+	if not is_flat:
+		goal = Vector3.ONE * RELAXED + _wanted_bends[index] * (1.0 - RELAXED)
+	_bends[index] = _bends[index].lerp(goal, FINGER_EASE)
+	for i in FINGERS.size():
+		var knuckle := _skeleton.find_bone(SIDES[index] + FINGERS[i] + "1")
+		var tip := _skeleton.find_bone(SIDES[index] + FINGERS[i] + "2")
+		_bend(knuckle, _bends[index][i] * KNUCKLE_BEND)
+		_bend(tip, _bends[index][i] * TIP_BEND)
+
+
+## Turns a finger's joint towards the palm, from how it rests.
+func _bend(bone: int, angle: float) -> void:
+	var rest := _skeleton.get_bone_rest(bone).basis.get_rotation_quaternion()
+	_skeleton.set_bone_pose_rotation(bone, rest * Quaternion(Vector3.RIGHT, angle))
 
 
 ## Which way the fingers point when a hand is flat on a surface.

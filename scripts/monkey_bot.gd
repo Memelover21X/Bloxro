@@ -58,6 +58,8 @@ var _right_offset := Vector3.ZERO
 ## Set these to pose the hands by hand, relative to the head and facing.
 var _left_pose := Vector3.INF
 var _right_pose := Vector3.INF
+## How tightly its hands are closed, from 0 to 1.
+var _fists := 0.0
 
 
 func _ready() -> void:
@@ -400,6 +402,8 @@ func _animate(delta: float, speed: float) -> void:
 	var right := _right_pose if _right_pose.is_finite() else _arm_swing(1.0, _gait + PI)
 	_left_offset = _left_offset.lerp(_facing() * left, ease_in)
 	_right_offset = _right_offset.lerp(_facing() * right, ease_in)
+	avatar.left_fingers = Vector3.ONE * _fists
+	avatar.right_fingers = avatar.left_fingers
 	avatar.left_normal = _get_hand_normal(_left_offset)
 	avatar.right_normal = _get_hand_normal(_right_offset)
 	avatar.pose(

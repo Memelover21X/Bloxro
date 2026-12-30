@@ -165,6 +165,9 @@ sculpted from two reference drawings by `art/apes/build.py`, which has their sha
 faces as numbers. To change them, edit it and run it again. The first model, made in
 Blender, is still in `art/monkey`.
 
+The trigger bends the first finger, the grip bends the second, and touching the buttons or
+stick tucks in the thumb. Fingers stay straight while a hand is on something.
+
 `scripts/monkey_model.gd` moves the bones and adds the black outline, and
 `scripts/arm_bend.gd` decides where the elbows go. Players see their own arms and hands,
 but not the rest of their body.

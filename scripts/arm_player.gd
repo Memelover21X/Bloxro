@@ -97,6 +97,8 @@ class Hand:
 	var on_floor := false
 	## Which way the surface under it faces, or zero in the air.
 	var normal := Vector3.ZERO
+	## How far each finger is bent, from 0 to 1: the first, the second and the thumb.
+	var fingers := Vector3.ZERO
 	var target := Vector3.ZERO
 	var correction := Vector3.ZERO
 
@@ -512,6 +514,8 @@ func _take_impact() -> void:
 func _show_avatar() -> void:
 	avatar.left_normal = left.normal
 	avatar.right_normal = right.normal
+	avatar.left_fingers = left.fingers
+	avatar.right_fingers = right.fingers
 	avatar.pose(get_head(), left.body.global_position, right.body.global_position)
 
 

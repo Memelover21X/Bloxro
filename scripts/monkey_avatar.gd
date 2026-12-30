@@ -23,6 +23,10 @@ var right_hand := Vector3.ZERO
 ## Set these before pose(). Which way the surface that a hand is on faces, or zero.
 var left_normal := Vector3.ZERO
 var right_normal := Vector3.ZERO
+## Set these before pose() too. How far each finger is bent, from 0 to 1: the first,
+## the second and the thumb.
+var left_fingers := Vector3.ZERO
+var right_fingers := Vector3.ZERO
 
 var _model := MonkeyModel.new()
 
@@ -45,6 +49,7 @@ func pose(head: Transform3D, new_left_hand: Vector3, new_right_hand: Vector3) ->
 	var across := Vector3(head.basis.x.x, 0.0, head.basis.x.z)
 	across = Vector3.RIGHT if across.length() < 0.01 else across.normalized()
 	var facing := Basis(across, Vector3.UP, across.cross(Vector3.UP))
+	_model.bend_fingers([left_fingers, right_fingers])
 	_model.pose(head, facing, size, [left_hand, right_hand], [left_normal, right_normal])
 
 

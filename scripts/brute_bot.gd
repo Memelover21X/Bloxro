@@ -161,6 +161,8 @@ func _think(delta: float) -> void:
 	_pain = maxf(_pain - PAIN_FADE * delta, 0.0)
 	_left_pose = Vector3.INF
 	_right_pose = Vector3.INF
+	var is_closed := state in [State.WINDUP, State.PUNCH, State.GRAB, State.RIP]
+	_fists = 1.0 if is_closed else 0.0
 	if state == State.ASLEEP:
 		_pose_hands(Vector3(0.3, -0.69, -0.3), Vector3(-0.3, -0.69, -0.3))
 		stay(delta)

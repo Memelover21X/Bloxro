@@ -53,12 +53,6 @@ collision_mask = 1
 [node name="Shape" type="CollisionShape3D" parent="LeftHand"]
 shape = SubResource("hand_shape")
 
-[node name="WristLabel" type="Label3D" parent="LeftHand"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.14, 0)
-pixel_size = 0.0008
-billboard = 1
-font_size = 40
-
 [node name="RightHand" type="CharacterBody3D" parent="."]
 top_level = true
 collision_layer = 0

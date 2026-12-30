@@ -17,7 +17,7 @@ static func read_vector(data: Variant, fallback := Vector3.ZERO) -> Vector3:
 	return Vector3(data[0], data[1], data[2])
 
 
-## A head, two hands, and the surfaces that the hands are on.
+## A head, two hands, the surfaces that the hands are on, and their fingers.
 static func pack_pose(avatar: MonkeyAvatar) -> Array:
 	var turn := avatar.head_pose.basis.get_rotation_quaternion()
 	var packed := pack_vector(avatar.head_pose.origin)
@@ -27,11 +27,14 @@ static func pack_pose(avatar: MonkeyAvatar) -> Array:
 	packed.append_array(pack_vector(avatar.right_hand - avatar.head_pose.origin))
 	packed.append_array(pack_vector(avatar.left_normal))
 	packed.append_array(pack_vector(avatar.right_normal))
+	for fingers: Vector3 in [avatar.left_fingers, avatar.right_fingers]:
+		for bend: float in [fingers.x, fingers.y, fingers.z]:
+			packed.append(snappedf(bend, 0.1))
 	return packed
 
 
 static func is_pose(data: Variant) -> bool:
-	return _is_numbers(data, 19)
+	return _is_numbers(data, 25)
 
 
 static func read_head(data: Array) -> Transform3D:
@@ -48,6 +51,11 @@ static func read_hand(data: Array, start: int, longest: float) -> Vector3:
 
 static func read_normal(data: Array, start: int) -> Vector3:
 	return Vector3(data[start], data[start + 1], data[start + 2]).normalized()
+
+
+static func read_fingers(data: Array, start: int) -> Vector3:
+	var bends := Vector3(data[start], data[start + 1], data[start + 2])
+	return bends.clamp(Vector3.ZERO, Vector3.ONE)
 
 
 static func read_int(data: Variant, fallback := 0) -> int:
