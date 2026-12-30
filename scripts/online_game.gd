@@ -123,6 +123,7 @@ func _describe_self() -> Dictionary:
 		"p": NetPack.pack_pose(player.avatar),
 		"n": snappedf(player.noise, 0.1),
 		"g": snappedf(player.struggle, 0.01),
+		"c": player.look,
 	}
 	if player.fists.holding != null:
 		message["h"] = NetPack.pack_vector(player.fists.holding.hold_point)
@@ -193,6 +194,8 @@ func _apply_pose(from: int, message: Dictionary) -> void:
 	if puppet == null:
 		return
 	puppet.set_pose(message.get("p"))
+	if puppet.set_look(message.get("c")):
+		game.refresh_names()
 	puppet.noise = NetPack.read_float(message.get("n"), 0.0, 22.0)
 	puppet.struggle = NetPack.read_float(message.get("g"), 0.0, 1.0)
 	if role == Role.HOST and message.has("h"):

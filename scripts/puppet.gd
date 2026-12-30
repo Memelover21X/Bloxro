@@ -20,6 +20,8 @@ const TRUST_SECONDS := 0.6
 var is_on_host := false
 var size := 1.0
 var is_brute := false
+## Their colours. See PlayerLook.
+var look := ""
 var health := Health.new()
 var avatar := MonkeyAvatar.new()
 var alive := true
@@ -38,7 +40,6 @@ var _shown_left := Vector3(-0.3, -0.6, 0.0)
 var _shown_right := Vector3(0.3, -0.6, 0.0)
 var _shown_basis := Basis.IDENTITY
 var _trust_time := 0.0
-var _usual_fur := Color.WHITE
 var _footstep_time := 0.0
 var _footstep: AudioStreamPlayer3D = null
 
@@ -84,15 +85,13 @@ func set_brute(on: bool) -> void:
 		return
 	is_brute = on
 	size = ArmPlayer.BRUTE_SIZE if on else 1.0
-	if on:
-		_usual_fur = avatar.fur
 	avatar.queue_free()
 	avatar = MonkeyAvatar.new()
 	avatar.size = size
 	if on:
 		BruteBot.dress(avatar)
-	else:
-		avatar.fur = _usual_fur
+	elif look != "":
+		avatar.set_look(look)
 	add_child(avatar)
 	avatar.visible = false
 	if on and _footstep == null:
@@ -114,6 +113,16 @@ func _stomp(delta: float) -> void:
 	if is_brute and alive and speed > 1.5 and _footstep_time <= 0.0:
 		_footstep.play()
 		_footstep_time = 0.35
+
+
+## Takes colours from the network. Returns true if they are new.
+func set_look(new_look: Variant) -> bool:
+	if not PlayerLook.is_valid(new_look) or new_look == look:
+		return false
+	look = new_look
+	if not is_brute:
+		avatar.set_look(look)
+	return true
 
 
 ## Takes a pose from the network.

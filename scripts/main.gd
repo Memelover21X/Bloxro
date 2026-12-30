@@ -19,9 +19,8 @@ var _wanted_mode := -1
 var _lobby := Lobby.new()
 var _level: GreyboxLevel
 var _online := OnlineGame.new()
-var _online_panel := OnlinePanel.new()
+var _computer := ComputerPanel.new()
 var _settings := GameSettings.new()
-var _settings_panel := SettingsPanel.new()
 var _comfort_view := ComfortView.new()
 var _updater := Updater.new()
 var _update_panel := UpdatePanel.new()
@@ -73,6 +72,7 @@ func _ready() -> void:
 func _load_game() -> void:
 	_loading.open(LoadingScreen.TITLE, "Unlocking the doors...")
 	await _wait(1.0)
+	MonkeyModel.prepare()
 	_level = GreyboxLevel.new()
 	add_child(_level)
 	add_child(_lobby)
@@ -82,11 +82,10 @@ func _load_game() -> void:
 	add_child(_hub)
 	_hub.build(_level)
 	_build_statue_panels()
-	add_child(_online_panel)
-	_online_panel.build(_level)
 	_settings.load_file()
-	add_child(_settings_panel)
-	_settings_panel.build(_level, _settings)
+	_settings.apply_to_player(player)
+	add_child(_computer)
+	_computer.build(_level, _settings)
 	add_child(_update_panel)
 	_update_panel.build(_level)
 	add_child(_updater)
@@ -126,10 +125,10 @@ func _load_game() -> void:
 	_match.process_mode = Node.PROCESS_MODE_INHERIT
 	add_child(_online)
 	_online.match_needed.connect(_start_match)
-	_online.status_changed.connect(_online_panel.set_status)
+	_online.status_changed.connect(_computer.set_status)
 	_online.hosting.connect(_on_hosting)
 	_online.failed.connect(_on_connect_failed)
-	_online_panel.join_pressed.connect(_on_join_pressed)
+	_computer.join_pressed.connect(_on_join_pressed)
 	_exit_panel.exit_pressed.connect(_on_exit_pressed)
 	_is_loaded = true
 	_loading.close()
@@ -215,7 +214,7 @@ func _start_match(guest_id: int) -> void:
 	_match.arrived.connect(_loading.close)
 	add_child(_match)
 	_online.follow(_match)
-	_reflection.set_fur(player.avatar.fur)
+	_show_look()
 	if _is_loaded:
 		_loading.close()
 
@@ -271,7 +270,7 @@ func _poke_panels() -> void:
 	if _match.phase == BotMatch.Phase.LOBBY:
 		was_pressed = _exit_panel.poke(hands)
 	elif _match.phase == BotMatch.Phase.HUB and not _loading.visible:
-		var panels: Array[PokePanel] = [_online_panel, _settings_panel, _update_panel]
+		var panels: Array[PokePanel] = [_computer, _update_panel]
 		for statue_panel in _statue_panels:
 			panels.append(statue_panel)
 		for panel in panels:
@@ -311,8 +310,16 @@ func _on_settings_changed() -> void:
 	_apply_settings()
 
 
+## Shows the player's colours in the mirror and by the computer.
+func _show_look() -> void:
+	_reflection.set_look(player.look)
+	_computer.show_look(player.look)
+
+
 func _apply_settings() -> void:
 	_settings.apply_to_player(player)
+	_match.dress_player()
+	_show_look()
 	_comfort_view.strength = _settings.get_comfort()
 	environment.ambient_light_energy = _normal_light * _settings.get_light()
 	# The microphone is only opened if the player wants to be heard.

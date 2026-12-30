@@ -92,8 +92,7 @@ surviving scores 2. The rules are in `scripts/hunt.gd`.
 ## Playing online
 
 Poke **Play** by a statue to join anyone who is looking for that game. To play with
-friends, use the numbers on the left wall of the base: all enter the same four, and press
-**Join**. Up to 8 can play, and bots fill in when there are fewer than 4 of you.
+friends, use the **Room** page of the computer in the base. Up to 8 can play, and bots fill in when there are fewer than 4 of you.
 Everyone needs the same version of the game.
 
 The first player in a room is its host, and their headset runs the match. If they
@@ -126,11 +125,26 @@ goes to look at the noise, unless it can tell where its target is. Bottles smash
 come back after 15 seconds. Cans can be used again. Hitting someone knocks them back
 without hurting them, and hitting the brute makes it come for you.
 
-## Settings
+## The computer
 
-The panel on the right wall of the base changes turning, arm length, brightness,
-whether the brute can hear your voice, and how much the edges of the view darken when
-you move fast. Choices are saved. They are listed in `scripts/game_settings.gd`.
+The computer on the left wall of the base has three pages. Poke the tabs to change.
+
+- **Room**: meet friends by all typing the same 4 numbers.
+- **Colour**: pick a colour for your fur or face, make it lighter or darker, or get a
+  random one. The model beside the screen shows how you look, and other players see it
+  too. Colours are stored as hexadecimal, but nobody has to type any.
+- **Settings**: turning, arm length, brightness, whether the brute can hear your voice,
+  and how much the edges of the view darken when you move fast. They are listed in
+  `scripts/game_settings.gd`.
+
+Everything is saved for next time.
+
+## The monkey model
+
+Players and bots use `scenes/monkey.glb`. It is made from `art/monkey/Monkey_4k.glb` by
+`art/monkey/prepare.py`, which splits off the head and hands and lets the arms stretch.
+To change the model, replace the original, keep the same bone names, and run the script.
+`scripts/monkey_model.gd` moves the bones.
 
 ## The brute
 
@@ -145,7 +159,7 @@ shake your hands to break free.
 
 The game asks to use the microphone so that the brute can hear you. It only checks
 how loud you are, and never records or sends anything. Set **My voice** to
-**Ignored** in the base to turn it off. To practise without the brute, turn off
+**Ignored** on the computer to turn it off. To practise without the brute, turn off
 `Brute Enabled` on the root of `scenes/main.tscn`. The brute's senses and timings are at the top of `scripts/brute_bot.gd`.
 
 ## Tuning
@@ -177,5 +191,6 @@ list and in the game. Set it with `tools/set_version.sh <number>`.
     godot --headless --path . res://tests/test_scrap.tscn
     godot --headless --path . res://tests/test_hunt.tscn
     godot --headless --path . res://tests/test_hub.tscn
+    godot --headless --path . res://tests/test_looks.tscn
 
 .

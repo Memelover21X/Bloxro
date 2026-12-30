@@ -31,6 +31,8 @@ var holder: Node3D = null
 var hold_point := Vector3.ZERO
 ## How close a held bot is to breaking free, from 0 to 1.
 var struggle := 0.0
+## Its colours. See PlayerLook.
+var look := ""
 ## How far away this bot can be heard, in metres.
 var noise := 0.0
 var mode := Mode.GROUND
@@ -85,6 +87,11 @@ func tick(delta: float) -> void:
 		stay(delta)
 	else:
 		_think(delta)
+
+
+func set_look(new_look: String) -> void:
+	look = new_look
+	avatar.set_look(look)
 
 
 func revive(at: Vector3) -> void:

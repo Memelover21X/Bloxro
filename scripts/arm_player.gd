@@ -114,6 +114,10 @@ var is_guest := false
 var held := false
 var holder: Node3D = null
 var size := 1.0
+## Their colours. See PlayerLook.
+var look := ""
+## The colours that this player picked, or nothing for whatever they are given.
+var chosen_look := ""
 ## True while it is this player's turn to be the brute.
 var is_brute := false
 ## Held in place, while the others hide.
@@ -345,6 +349,11 @@ func feel_pain(amount: int) -> void:
 
 func is_dangerous() -> bool:
 	return is_brute and not locked
+
+
+func set_look(new_look: String) -> void:
+	look = new_look
+	_usual_avatar.set_look(look)
 
 
 ## Turns into the brute, or back again.

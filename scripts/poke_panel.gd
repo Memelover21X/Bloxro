@@ -6,6 +6,7 @@ const DEPTH := 0.2
 const POKE_DISTANCE := 0.11
 ## A hand must move this far away before it can press again.
 const RELEASE_DISTANCE := 0.22
+const RED := Color(0.3, 0.05, 0.04)
 
 ## The middle of the panel's front.
 var front := Vector3.ZERO
@@ -14,6 +15,8 @@ var front := Vector3.ZERO
 var yaw := PI / 2.0
 
 var _buttons: Array[Dictionary] = []
+## What is on the panel now, apart from the panel itself.
+var _contents: Array[Node3D] = []
 var _is_ready_to_press := true
 
 
@@ -73,13 +76,23 @@ func _raise(at: Vector2, height: float) -> Vector3:
 	return front + Basis(Vector3.UP, yaw) * Vector3(at.x, at.y, height)
 
 
-## `text` is what it says, if that isn't its name.
-func _add_button(button_name: String, at: Vector2, size: Vector2, text := "") -> void:
+## Takes everything off, to show something else.
+func _clear() -> void:
+	for thing in _contents:
+		thing.queue_free()
+	_contents.clear()
+	_buttons.clear()
+
+
+## `text` is what it says, if that isn't its name. A space leaves it blank.
+func _add_button(
+	button_name: String, at: Vector2, size: Vector2, text := "", color := RED
+) -> void:
 	_buttons.append({"name": button_name, "at": at, "size": size})
 	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.3, 0.05, 0.04)
+	material.albedo_color = color
 	material.emission_enabled = true
-	material.emission = Color(0.5, 0.05, 0.03)
+	material.emission = color.lightened(0.1)
 	material.emission_energy_multiplier = 0.4
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(size.x, size.y, 0.02)
@@ -89,6 +102,9 @@ func _add_button(button_name: String, at: Vector2, size: Vector2, text := "") ->
 	face.position = _raise(at, 0.005)
 	face.rotation.y = yaw
 	add_child(face)
+	_contents.append(face)
+	if text == " ":
+		return
 	var words := button_name if text == "" else text
 	_add_label(words, at, 0.0022 if words.length() > 1 else 0.0035)
 
@@ -102,4 +118,5 @@ func _add_label(text: String, at: Vector2, pixel_size: float) -> Label3D:
 	label.font_size = 48
 	label.outline_size = 8
 	add_child(label)
+	_contents.append(label)
 	return label

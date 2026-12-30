@@ -37,16 +37,9 @@ const HOST_ID := 1
 const FIRST_BOT_ID := 101
 const BRUTE_ID := 200
 ## The layout of a fighter in encode().
-const ENTRY_SIZE := 7
+const ENTRY_SIZE := 8
 const FLAG_ALIVE := 1
 const FLAG_SAFE := 2
-const HUMAN_COLORS: Array[Color] = [
-	Color(0.16, 0.42, 0.45), Color(0.75, 0.1, 0.1), Color(0.12, 0.25, 0.8), Color(0.15, 0.6, 0.2),
-	Color(0.9, 0.4, 0.6), Color(0.85, 0.85, 0.85), Color(0.45, 0.28, 0.15), Color(0.6, 0.85, 0.1)
-]
-const HUMAN_NAMES: Array[String] = [
-	"Teal", "Red", "Blue", "Green", "Pink", "White", "Brown", "Lime"
-]
 ## Where players start in the map. The first is only used if none is set.
 const HUMAN_STARTS: Array[Vector3] = [
 	Vector3(0, 1, 4), Vector3(-9, 1, 0), Vector3(9, 1, 5), Vector3(-7, 1, 15),
@@ -430,6 +423,7 @@ func encode() -> Dictionary:
 			_ids.get(fighter.holder, 0) if fighter.held else 0,
 			0 if fighter is Puppet else NetPack.pack_pose(fighter.avatar),
 			NetPack.pack_vector(fighter.hold_point) if fighter.held else 0,
+			fighter.look,
 		])
 	var news := {
 		"p": phase,
@@ -544,21 +538,35 @@ func _add_fighter(fighter: Node3D, id: int) -> void:
 	_ids[fighter] = id
 	_by_id[id] = fighter
 	scores[fighter] = 0
-	if fighter == player:
-		_names[fighter] = "You"
-	elif id >= FIRST_BOT_ID:
-		_names[fighter] = FRIEND_NAMES[(id - FIRST_BOT_ID) % FRIEND_NAMES.size()]
-	else:
-		_names[fighter] = HUMAN_NAMES[(id - 1) % HUMAN_NAMES.size()]
+	refresh_names()
 	fighter.died.connect(_on_died.bind(fighter))
+
+
+## Players are called by their colour. If two match, the later one gets a number.
+func refresh_names() -> void:
+	var counts := {}
+	for fighter in _fighters:
+		var id: int = _ids[fighter]
+		if fighter == player:
+			_names[fighter] = "You"
+			continue
+		var is_bot := id >= FIRST_BOT_ID
+		var called := FRIEND_NAMES[(id - FIRST_BOT_ID) % FRIEND_NAMES.size()]
+		if not is_bot:
+			called = PlayerLook.describe(PlayerLook.get_fur(fighter.look))
+		counts[called] = counts.get(called, 0) + 1
+		_names[fighter] = called if counts[called] == 1 else "%s %d" % [called, counts[called]]
+
+
+## Call when the player has picked new colours.
+func dress_player() -> void:
+	_dress_player(_ids[player])
+	refresh_names()
 
 
 func _add_puppet(id: int) -> Puppet:
 	var puppet := Puppet.new()
-	if id >= FIRST_BOT_ID:
-		puppet.avatar.fur = FRIEND_COLORS[(id - FIRST_BOT_ID) % FRIEND_COLORS.size()]
-	else:
-		puppet.avatar.fur = HUMAN_COLORS[(id - 1) % HUMAN_COLORS.size()]
+	puppet.set_look(_get_bot_look(id) if id >= FIRST_BOT_ID else PlayerLook.get_default(id))
 	add_child(puppet)
 	puppet.passed_on.connect(_on_puppet_passed_on.bind(puppet))
 	_add_fighter(puppet, id)
@@ -572,9 +580,15 @@ func _on_puppet_passed_on(
 	told.emit(_ids[puppet], kind, push, amount, _ids.get(by, 0))
 
 
-## Gives the player the colour that everyone else sees them in.
+## Gives the player the colours they chose, or some that nobody else starts with.
 func _dress_player(id: int) -> void:
-	player.avatar.set_fur(HUMAN_COLORS[(id - 1) % HUMAN_COLORS.size()])
+	var chosen := player.chosen_look
+	player.set_look(chosen if chosen != "" else PlayerLook.get_default(id))
+
+
+func _get_bot_look(id: int) -> String:
+	var fur := FRIEND_COLORS[(id - FIRST_BOT_ID) % FRIEND_COLORS.size()]
+	return PlayerLook.pack(fur, PlayerLook.match_face(fur))
 
 
 ## Adds or removes bots, depending on how many people are playing.
@@ -590,7 +604,7 @@ func _fill_with_bots() -> void:
 		friend.player = player
 		friend.brute = brute
 		friend.rivals = _fighters
-		friend.avatar.fur = FRIEND_COLORS[i]
+		friend.set_look(_get_bot_look(FIRST_BOT_ID + i))
 		friend.position = FRIEND_STARTS[i] + Vector3.UP * 0.75
 		add_child(friend)
 		friends.append(friend)
