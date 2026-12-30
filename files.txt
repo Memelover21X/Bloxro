@@ -47,6 +47,7 @@ scripts/poke_panel.gd
 scripts/puppet.gd
 scripts/scrap.gd
 scripts/scrap_pile.gd
+scripts/shared_base.gd
 scripts/sounds.gd
 scripts/statue_panel.gd
 scripts/update_panel.gd

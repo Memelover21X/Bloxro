@@ -201,9 +201,16 @@ func tick(delta: float) -> void:
 func open_hub() -> void:
 	_clear_match(Phase.HUB)
 	_hub_time = 0.0
-	player.revive(Hub.PLAYER_START)
+	player.revive(Hub.pick_start())
 	for i in friends.size():
 		friends[i].enter_hub(hub, Hub.BOT_STARTS[i])
+
+
+## In the base, bots go away as real players arrive.
+func make_room_in_hub(visitor_count: int) -> void:
+	for i in friends.size():
+		friends[i].visible = i >= visitor_count
+		friends[i].paused = i < visitor_count
 
 
 ## Ends any match, and puts the brute away.

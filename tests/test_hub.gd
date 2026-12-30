@@ -90,7 +90,12 @@ func _test_lobby_and_back() -> void:
 	_check("and the hunt begins", _player.is_brute)
 	_match.open_hub()
 	_run(0.5)
-	_check("going back works at any time", _player.global_position.distance_to(Hub.PLAYER_START) < 1.0)
+	_check("going back works at any time", Hub.is_inside(_player.global_position))
+	_match.make_room_in_hub(2)
+	var shown := _match.friends.filter(func(bot: Node3D) -> bool: return bot.visible)
+	_check("bots make room for real players", shown.size() == _match.friends.size() - 2)
+	_match.open_lobby()
+	_check("and come back for the match", _match.friends[0].visible and not _match.friends[0].paused)
 	_check("as yourself", not _player.is_brute and not _player.locked)
 
 

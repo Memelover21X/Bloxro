@@ -19,6 +19,7 @@ var _wanted_mode := -1
 var _lobby := Lobby.new()
 var _level: GreyboxLevel
 var _online := OnlineGame.new()
+var _shared_base := SharedBase.new()
 ## One in the base and one in the lobby.
 var _computers: Array[ComputerPanel] = []
 var _settings := GameSettings.new()
@@ -124,6 +125,8 @@ func _load_game() -> void:
 	await _wait(1.6)
 	_match.process_mode = Node.PROCESS_MODE_INHERIT
 	add_child(_online)
+	add_child(_shared_base)
+	_shared_base.crowd_changed.connect(_on_crowd_changed)
 	_online.match_needed.connect(_start_match)
 	_online.hosting.connect(_on_hosting)
 	_online.failed.connect(_on_connect_failed)
@@ -264,6 +267,7 @@ func _physics_process(delta: float) -> void:
 		player.make_noise(_voice.get_loudness() * player.max_noise)
 	if player.global_position.y < -5.0:
 		player.teleport(_match.get_safe_place())
+	_shared_base.tick(delta, _match)
 	_comfort_view.tick(delta, player.get_travel_speed())
 	_clear_the_air()
 	_poke_panels()
@@ -305,6 +309,10 @@ func _get_panels() -> Array[PokePanel]:
 	return panels
 
 
+func _on_crowd_changed(player_count: int) -> void:
+	_computers[0].set_room("base" if player_count > 0 else "none", player_count)
+
+
 ## The first poke asks, in case it was an accident.
 func _on_update_pressed() -> void:
 	if not _updater.has_update():
@@ -324,6 +332,7 @@ func _on_update_installed(version: int) -> void:
 	_is_loaded = false
 	_match.process_mode = Node.PROCESS_MODE_DISABLED
 	_online.leave()
+	_shared_base.leave()
 	_loading.open("UPDATED", "Version %d is ready. Press Play again." % version)
 	_loading.set_progress(1.0, "Version %d is ready. Press Play again." % version)
 	await _wait(6.0)

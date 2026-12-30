@@ -41,6 +41,7 @@ var _poke_time := 0.0
 
 func revive(at: Vector3) -> void:
 	super(at)
+	visible = true
 	lobby = null
 	hub = null
 	is_showdown = false

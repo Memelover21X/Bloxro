@@ -40,6 +40,17 @@ func build(level: GreyboxLevel) -> void:
 	_add_words("Pick a game", MIDDLE + Vector3(0, 5.0, -HALF_DEPTH + 0.05), 0.008)
 
 
+## Somewhere along the back of the room, so that players don't start on top of
+## each other.
+static func pick_start() -> Vector3:
+	return PLAYER_START + Vector3(randf_range(-4.0, 4.0), 0.0, randf_range(-1.0, 1.0))
+
+
+static func is_inside(point: Vector3) -> bool:
+	var gap := (point - MIDDLE).abs()
+	return gap.x <= HALF_WIDTH and gap.z <= HALF_DEPTH and gap.y <= HEIGHT
+
+
 ## A clear part of the floor, for bots to wander around.
 func get_random_spot() -> Vector3:
 	return MIDDLE + Vector3(randf_range(-6.0, 6.0), 0.75, randf_range(-3.0, 6.0))

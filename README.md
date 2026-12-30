@@ -68,6 +68,10 @@ The game opens in the base, a big room with a statue for each game. In front of 
   start a room that others can join, and bots fill in.
 - **Play alone** stays offline, with bots.
 
+The base is shared: up to 8 players who are there at the same time see each other, with
+their colour above their heads. Bots leave as real players arrive. Only positions and
+colours are sent, and nobody can be hurt there. See `scripts/shared_base.gd`.
+
 Both lead to that game's lobby. Poke a board there to vote for a map before the 20
 seconds run out; B ends the vote early. The three maps share one layout and differ in
 lighting and fog. They are listed in `scripts/map_styles.gd`. When a match ends, everyone
