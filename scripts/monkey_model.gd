@@ -1,25 +1,31 @@
 class_name MonkeyModel
 extends Node3D
-## The monkey from scenes/monkey.glb, which art/monkey/prepare.py makes. Its
-## bones are placed in code, from a head and two hands.
+## The player or the brute, from the files that art/apes/build.py makes. Its bones
+## are placed in code, from a head and two hands.
 
-const FILE := "res://scenes/monkey.glb"
-## Makes the bottom of the body reach the ground from the player's eyes.
-const MODEL_SCALE := 1.136
+const APE := "res://scenes/ape.glb"
+const BRUTE := "res://scenes/brute.glb"
+## How big the model is made. It already has the right size.
+const MODEL_SCALE := 1.0
 ## The point in the model that goes where the player's eyes are.
-const EYES := Vector3(-0.017, 0.66, 0.0)
+const EYES := Vector3(0.0, 0.75, 0.0)
 ## How far the wrist is from the middle of the hand.
 const PALM := 0.05
 ## How much of the way a hand turns towards its new position each time.
 const HAND_EASE := 0.35
 const SIDES: Array[String] = ["Left", "Right"]
-## The palette's colours, in the order that the model expects.
-const WHITE := Color(1, 1, 1)
-const BLACK := Color(0.03, 0.03, 0.03)
-const PINK := Color(1.0, 0.69, 0.69)
+## The palette's colours, in the order that the models expect. The first two are the
+## fur and the face.
+const FIXED_COLORS: Array[Color] = [
+	Color(1, 1, 1), Color(0.03, 0.03, 0.03), Color(0.75, 0.05, 0.05), Color(0.66, 0.33, 0.34)
+]
+## Which of them shines, on the brute.
+const GLOW_SLOT := 4
+const OUTLINE_WIDTH := 0.006
 
-static var _template: Node3D = null
+static var _templates := {}
 
+var is_brute := false
 ## Render layer for the head and body, so that a player's camera can skip them.
 var body_layer := 1
 
@@ -30,32 +36,29 @@ var _hands: Array[MeshInstance3D] = []
 var _hand_turns: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
 
 
-## Reads the file. Call this while loading, as it takes a moment.
+## Reads the files. Call this while loading, as it takes a moment.
 static func prepare() -> void:
-	if _template != null:
-		return
-	var document := GLTFDocument.new()
-	var state := GLTFState.new()
-	if document.append_from_file(FILE, state) != OK:
-		push_error("Couldn't read " + FILE)
-		return
-	_template = document.generate_scene(state) as Node3D
+	for file: String in [APE, BRUTE]:
+		if _templates.has(file):
+			continue
+		var document := GLTFDocument.new()
+		var state := GLTFState.new()
+		if document.append_from_file(file, state) == OK:
+			_templates[file] = document.generate_scene(state)
+		else:
+			push_error("Couldn't read " + file)
 
 
 func _ready() -> void:
 	prepare()
-	if _template == null:
+	var file := BRUTE if is_brute else APE
+	if not _templates.has(file):
 		return
-	var copy := _template.duplicate() as Node3D
+	var copy := (_templates[file] as Node3D).duplicate() as Node3D
 	add_child(copy)
 	_skeleton = copy.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
-	_palette = ImageTexture.create_from_image(_paint(Color.GRAY, Color.LIGHT_GRAY))
-	var material := StandardMaterial3D.new()
-	material.albedo_texture = _palette
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	material.roughness = 0.85
-	# Players can see into the shoulder ends of their own arms.
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_palette = ImageTexture.create_from_image(_paint(Color.WHITE, Color.GRAY))
+	var material := _make_material()
 	for found in copy.find_children("*", "MeshInstance3D", true, false):
 		var part := found as MeshInstance3D
 		part.material_override = material
@@ -65,6 +68,31 @@ func _ready() -> void:
 			part.layers = body_layer
 	for side in SIDES:
 		_hands.append(copy.find_child(side + "HandMesh", true, false) as MeshInstance3D)
+
+
+func _make_material() -> StandardMaterial3D:
+	# A slightly bigger black copy, seen only from behind, makes a cartoon outline.
+	var outline := StandardMaterial3D.new()
+	outline.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	outline.albedo_color = Color(0.02, 0.02, 0.02)
+	outline.cull_mode = BaseMaterial3D.CULL_FRONT
+	outline.grow = true
+	outline.grow_amount = OUTLINE_WIDTH
+	var material := StandardMaterial3D.new()
+	material.albedo_texture = _palette
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	material.roughness = 0.85
+	material.next_pass = outline
+	if is_brute:
+		# The rims of its eyes shine in the dark.
+		var shine := Image.create_empty(FIXED_COLORS.size() + 2, 1, false, Image.FORMAT_RGBA8)
+		shine.fill(Color.BLACK)
+		shine.set_pixel(GLOW_SLOT, 0, MonkeyAvatar.RED_EYES)
+		material.emission_enabled = true
+		material.emission = Color.BLACK
+		material.emission_texture = ImageTexture.create_from_image(shine)
+		material.emission_energy_multiplier = 2.0
+	return material
 
 
 func set_colors(fur: Color, face: Color) -> void:
@@ -127,7 +155,7 @@ func _pose_arm(index: int, palm: Vector3, normal: Vector3) -> void:
 		wrist = palm - fingers * PALM
 	_stretch(upper, lower, shoulder, elbow)
 	_stretch(lower, hand, elbow, wrist)
-	var turn := _get_hand_turn(hand, fingers, normal).get_rotation_quaternion()
+	var turn := _get_hand_turn(hand, fingers, normal, outward).get_rotation_quaternion()
 	_hand_turns[index] = _hand_turns[index].slerp(turn, HAND_EASE)
 	_place(hand, wrist, Basis(_hand_turns[index]), 1.0)
 
@@ -142,12 +170,14 @@ func _lay_flat(reach: Vector3, normal: Vector3) -> Vector3:
 	return along.normalized()
 
 
-## The fingers rest pointing down, and curl towards the model's front.
-func _get_hand_turn(hand: int, fingers: Vector3, normal: Vector3) -> Basis:
-	if normal == Vector3.ZERO:
-		return _get_turn(hand, fingers)
+## The fingers rest pointing down, with the palm towards the model's front.
+func _get_hand_turn(hand: int, fingers: Vector3, normal: Vector3, outward: Vector3) -> Basis:
 	var resting := Basis(Vector3.UP.cross(Vector3.FORWARD), Vector3.DOWN, Vector3.BACK)
 	var palm_side := -normal
+	if normal == Vector3.ZERO:
+		# In the air, palms face down and towards the body.
+		palm_side = (Vector3.DOWN - outward * 0.7 + Vector3.FORWARD * 0.4).slide(fingers)
+		palm_side = palm_side.normalized()
 	var flat := Basis(fingers.cross(palm_side), fingers, palm_side)
 	return flat * resting.inverse() * _skeleton.get_bone_rest(hand).basis
 
@@ -176,7 +206,8 @@ func _place(bone: int, at: Vector3, turn: Basis, stretch: float) -> void:
 
 
 static func _paint(fur: Color, face: Color) -> Image:
-	var colors: Array[Color] = [fur, face, WHITE, BLACK, PINK]
+	var colors: Array[Color] = [fur, face]
+	colors.append_array(FIXED_COLORS)
 	var image := Image.create_empty(colors.size(), 1, false, Image.FORMAT_RGBA8)
 	for i in colors.size():
 		image.set_pixel(i, 0, colors[i])

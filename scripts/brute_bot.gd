@@ -80,8 +80,8 @@ func _ready() -> void:
 
 static func dress(brute_avatar: MonkeyAvatar) -> void:
 	brute_avatar.is_brute = true
-	brute_avatar.fur = Color(0.07, 0.065, 0.08)
-	brute_avatar.face = Color(0.16, 0.13, 0.14)
+	brute_avatar.fur = MonkeyAvatar.BRUTE_FUR
+	brute_avatar.face = MonkeyAvatar.BRUTE_FACE
 
 
 static func add_effects(

@@ -9,6 +9,7 @@ const PLAYER_FURS: Array[Color] = [
 	Color(0.9, 0.4, 0.6), Color(0.85, 0.85, 0.85), Color(0.45, 0.28, 0.15), Color(0.6, 0.85, 0.1)
 ]
 const LENGTH := 12
+const GREY_FACE := Color(0.62, 0.62, 0.62)
 ## Where each colour's name starts around the rainbow, from 0 to 1.
 const HUE_NAMES := {
 	0.0: "Red", 0.035: "Orange", 0.12: "Yellow", 0.2: "Lime", 0.28: "Green", 0.45: "Teal",
@@ -35,9 +36,10 @@ static func get_face(look: String) -> Color:
 	return Color.html(look.substr(6, 6))
 
 
-## A face that suits some fur.
+## A face that suits some fur: grey, or a lighter grey on grey fur.
 static func match_face(fur: Color) -> Color:
-	return fur.lerp(Color.WHITE, 0.54)
+	var is_too_close := fur.s < 0.16 and absf(fur.v - GREY_FACE.v) < 0.2
+	return GREY_FACE.lightened(0.6) if is_too_close else GREY_FACE
 
 
 static func get_default(player_id: int) -> String:

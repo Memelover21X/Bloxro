@@ -2,10 +2,11 @@ README.md
 export_presets.cfg
 files.txt
 project.godot
+scenes/ape.glb
+scenes/brute.glb
 scenes/computer_font.txt
 scenes/computer_font_license.txt
 scenes/main.tscn
-scenes/monkey.glb
 scenes/player.tscn
 scripts/arm_bend.gd
 scripts/arm_player.gd

@@ -1,4 +1,4 @@
-"""Makes scenes/monkey.glb from Monkey_4k.glb, for the game to pose in code.
+"""Makes monkey.glb from Monkey_4k.glb, for the game to pose in code.
 
 - The head, arms and hands no longer hang from their parent bones, so an arm can be
   stretched without stretching or slanting what is attached to it.
@@ -17,7 +17,7 @@ import numpy as np
 
 HERE = Path(__file__).parent
 SOURCE = HERE / "Monkey_4k.glb"
-TARGET = HERE.parent.parent / "scenes" / "monkey.glb"
+TARGET = HERE / "monkey.glb"
 FREE_BONES = ["Head"] + [
     side + part for side in ("Left", "Right") for part in ("UpperArm", "LowerArm", "Hand")
 ]

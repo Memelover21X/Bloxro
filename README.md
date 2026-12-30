@@ -157,13 +157,16 @@ on its left to change pages.
 Everything is saved for next time. The typeface is Outfit, under the Open Font License in
 `scenes/computer_font_license.txt`.
 
-## The monkey model
+## The models
 
-Players and bots use `scenes/monkey.glb`. It is made from `art/monkey/Monkey_4k.glb` by
-`art/monkey/prepare.py`, which splits off the head and hands and lets the arms stretch.
-To change the model, replace the original, keep the same bone names, and run the script.
-`scripts/monkey_model.gd` moves the bones, and `scripts/arm_bend.gd` decides where the
-elbows go. Players see their own arms and hands, but not the rest of their body.
+Players and bots use `scenes/ape.glb`, and the brute uses `scenes/brute.glb`. Both are
+sculpted from two reference drawings by `art/apes/build.py`, which has their shapes and
+faces as numbers. To change them, edit it and run it again. The first model, made in
+Blender, is still in `art/monkey`.
+
+`scripts/monkey_model.gd` moves the bones and adds the black outline, and
+`scripts/arm_bend.gd` decides where the elbows go. Players see their own arms and hands,
+but not the rest of their body.
 
 ## The brute
 
