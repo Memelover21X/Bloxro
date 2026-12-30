@@ -2,6 +2,8 @@ README.md
 export_presets.cfg
 files.txt
 project.godot
+scenes/computer_font.txt
+scenes/computer_font_license.txt
 scenes/main.tscn
 scenes/monkey.glb
 scenes/player.tscn
@@ -12,6 +14,7 @@ scripts/bot_match.gd
 scripts/brute_bot.gd
 scripts/brute_puppet.gd
 scripts/comfort_view.gd
+scripts/computer_font.gd
 scripts/computer_panel.gd
 scripts/debris.gd
 scripts/desktop_input.gd
@@ -25,6 +28,7 @@ scripts/guest_match.gd
 scripts/health.gd
 scripts/hub.gd
 scripts/hunt.gd
+scripts/keyboard_panel.gd
 scripts/level.gd
 scripts/loading_screen.gd
 scripts/lobby.gd

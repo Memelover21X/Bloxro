@@ -1,80 +1,114 @@
 class_name ComputerPanel
 extends PokePanel
-## The computer in the base. Its screen has three pages: meeting friends in a
-## room, changing colours, and settings. A model beside it shows the player.
+## A computer that runs bloxroOS. The menu on the left opens pages for rooms,
+## colours and settings, and there is a keyboard beside it.
 
 signal join_pressed(code: String)
 
-const SCREEN := Vector2(3.1, 1.75)
-const SCREEN_COLOR := Color(0.02, 0.07, 0.06)
-const TEXT_COLOR := Color(0.55, 1.0, 0.75)
-const PAGES: Array[String] = ["ROOM", "COLOUR", "SETTINGS"]
-const TAB_COLOR := Color(0.03, 0.18, 0.14)
-const OPEN_TAB_COLOR := Color(0.1, 0.5, 0.35)
-const CODE_LENGTH := 4
-const ROW_HEIGHT := 0.25
-const ARROW_SIZE := Vector2(0.24, 0.2)
+const SCREEN := Vector2(2.4, 1.58)
+const BORDER := 0.03
+## How far from the left the line beside the menu is.
+const DIVIDER := -0.5
+const STAND_HEIGHT := 0.42
+const KEYBOARD_GAP := 0.2
+const RED_MARK := Color(1.0, 0.09, 0.27)
+const PAGES: Array[String] = ["room", "color", "settings"]
+const CODE_LENGTH := 5
+const CORNER := Vector2(0.27, 0.17)
+const CORNER_STEPS := 8
+
+const BIG := 0.0031
+const MIDDLING := 0.0022
+const SMALL := 0.002
+const PLAIN_BUTTON := Color(0.14, 0.14, 0.14)
 
 ## The colour grid: a row each of strong, light and dark colours, then greys.
 const HUES: Array[float] = [0.0, 0.06, 0.14, 0.3, 0.48, 0.6, 0.75, 0.9]
 const SHADES: Array[Vector2] = [Vector2(0.85, 0.85), Vector2(0.42, 0.95), Vector2(0.8, 0.4)]
-const SWATCH := 0.23
-const SWATCH_GAP := 0.26
+const SWATCH := 0.16
+const SWATCH_GAP := 0.185
 const NUDGE := 0.12
 
+var keyboard := KeyboardPanel.new()
+
 var _settings: GameSettings
-var _page := "ROOM"
+var _page := "room"
 var _code := ""
-var _status := "Not in a room"
+var _room := "none"
+var _player_count := 0
+var _status := ""
 var _is_face := false
 var _look := ""
-var _status_label: Label3D = null
-var _dummy := MonkeyAvatar.new()
+var _dummy: MonkeyAvatar = null
 var _time := 0.0
 
 
-func build(level: GreyboxLevel, settings: GameSettings) -> void:
+## `place` is where the stand meets the floor. A dummy shows the player's colours.
+func build(
+	level: GreyboxLevel, settings: GameSettings, place: Vector3, turn: float, has_dummy: bool
+) -> void:
 	_settings = settings
-	front = Vector3(-Hub.HALF_WIDTH + DEPTH, 1.05, 107.5)
-	build_wall(level, SCREEN + Vector2(0.2, 0.2))
-	_add_screen()
-	# A small stand for the model.
-	level.add_box(_raise(Vector2(-2.3, -1.05), 0.9), Vector3(0.9, 0.35, 0.9))
-	add_child(_dummy)
-	show_page("ROOM")
+	yaw = turn
+	front = place + Vector3.UP * (STAND_HEIGHT + SCREEN.y * 0.5)
+	var wall := build_wall(level, SCREEN)
+	(wall.get_child(1) as MeshInstance3D).visible = false
+	_build_case()
+	keyboard.yaw = turn
+	var across := (SCREEN.x + KeyboardPanel.SIZE.x) * 0.5 + KEYBOARD_GAP
+	keyboard.front = _raise(Vector2(across, 0.95 - front.y + place.y), 0.0)
+	add_child(keyboard)
+	keyboard.build(level)
+	keyboard.key_pressed.connect(_on_key_pressed)
+	if has_dummy:
+		_dummy = MonkeyAvatar.new()
+		add_child(_dummy)
+	show_page("room")
 
 
+## `room` is a code, "public" or "none".
+func set_room(room: String, player_count: int) -> void:
+	_room = room
+	_player_count = player_count
+	if _page == "room":
+		show_page(_page)
+
+
+## A short note under the room code, such as why joining didn't work.
 func set_status(text: String) -> void:
 	_status = text
-	if _page == "ROOM" and _status_label != null:
-		_status_label.text = text
+	if _page == "room":
+		show_page(_page)
 
 
-## Dresses the model in the player's colours.
+## Dresses the dummy in the player's colours.
 func show_look(look: String) -> void:
 	_look = look
-	_dummy.set_look(look)
+	if _dummy != null:
+		_dummy.set_look(look)
 
 
 func show_page(page: String) -> void:
 	_page = page
-	_status_label = null
 	_clear()
 	for i in PAGES.size():
-		var color := OPEN_TAB_COLOR if PAGES[i] == page else TAB_COLOR
-		_add_button("tab " + PAGES[i], Vector2(i - 1.0, 0.72), Vector2(0.94, 0.22), PAGES[i], color)
-	if page == "ROOM":
+		var height := 0.5 - 0.21 * i
+		var words := PAGES[i] + (" <" if PAGES[i] == page else "")
+		_write(words, Vector2(-1.08, height), BIG if i < 2 else BIG * 0.88)
+		_add_zone("page " + PAGES[i], Vector2(-0.81, height), Vector2(0.6, 0.2))
+	if page == "room":
 		_show_room()
-	elif page == "COLOUR":
+	elif page == "color":
 		_show_colors()
 	else:
 		_show_settings()
 
 
 func _process(delta: float) -> void:
-	# The model turns around slowly, with a wave.
+	if _dummy == null:
+		return
+	# The dummy turns from side to side, with a wave.
 	_time += delta
-	var at := _raise(Vector2(-2.3, 0.05), 0.9)
+	var at := _raise(Vector2(-SCREEN.x * 0.5 - 0.7, 0.75 - front.y), 0.7)
 	var facing := Basis(Vector3.UP, yaw + PI + sin(_time * 0.5) * 0.9)
 	var wave := Vector3(0.45 + 0.1 * sin(_time * 5.0), 0.25, -0.2)
 	_dummy.pose(
@@ -83,34 +117,32 @@ func _process(delta: float) -> void:
 
 
 func _show_room() -> void:
-	var help := "Playing with friends?\nAll enter the same 4\nnumbers, then press JOIN"
-	_add_text(help, Vector2(-0.75, 0.25))
-	_status_label = _add_text(_status, Vector2(-0.75, -0.35))
-	var shown := _code + "_".repeat(CODE_LENGTH - _code.length())
-	_add_label(shown, Vector2(0.75, 0.47), 0.005).modulate = TEXT_COLOR
-	for i in 9:
-		var spot := Vector2(0.45 + 0.3 * (i % 3), 0.22 - 0.25 * floori(i / 3.0))
-		_add_button("key %d" % (i + 1), spot, Vector2(0.26, 0.21), str(i + 1), TAB_COLOR)
-	_add_button("CLEAR", Vector2(0.42, -0.55), Vector2(0.32, 0.21), "", TAB_COLOR)
-	_add_button("key 0", Vector2(0.75, -0.55), Vector2(0.26, 0.21), "0", TAB_COLOR)
-	_add_button("JOIN", Vector2(1.08, -0.55), Vector2(0.32, 0.21), "", OPEN_TAB_COLOR)
+	_write("current room:", Vector2(-0.42, 0.5), BIG)
+	_write(_room, Vector2(0.52, 0.5), BIG)
+	_write("players in room:", Vector2(-0.42, 0.2), BIG)
+	_write(str(_player_count), Vector2(0.67, 0.2), BIG)
+	_write_middle("room code:", Vector2(0.33, -0.14), BIG)
+	for i in CODE_LENGTH:
+		var key := _code[i] if i < _code.length() else "_"
+		_write_middle(key, Vector2(0.33 + 0.15 * (i - 2), -0.36), BIG)
+	_write_middle(_status, Vector2(0.33, -0.6), SMALL)
 
 
 func _show_colors() -> void:
 	for i in 2:
+		var title := "face" if i == 1 else "fur"
 		var is_open := (i == 1) == _is_face
-		var color := OPEN_TAB_COLOR if is_open else TAB_COLOR
-		var title := "FACE" if i == 1 else "FUR"
-		_add_button(title, Vector2(-1.12, 0.38 - 0.26 * i), Vector2(0.6, 0.22), "", color)
-	_add_button("RANDOM", Vector2(-1.12, -0.2), Vector2(0.6, 0.22), "", TAB_COLOR)
-	_add_button("RESET", Vector2(-1.12, -0.46), Vector2(0.6, 0.22), "", TAB_COLOR)
+		var at := Vector2(-0.42 + 0.55 * i, 0.55)
+		_write(title + (" <" if is_open else ""), at, BIG)
+		_add_zone(title, at + Vector2(0.2, 0), Vector2(0.5, 0.2))
 	for row in SHADES.size() + 1:
 		for column in HUES.size():
-			var spot := Vector2(-0.52 + SWATCH_GAP * column, 0.38 - SWATCH_GAP * row)
+			var spot := Vector2(-0.33 + SWATCH_GAP * column, 0.3 - SWATCH_GAP * row)
 			var color := _get_swatch(row, column)
 			_add_button("swatch " + color.to_html(false), spot, Vector2.ONE * SWATCH, " ", color)
-	_add_button("DARKER", Vector2(-0.1, -0.68), Vector2(0.75, 0.2), "", TAB_COLOR)
-	_add_button("LIGHTER", Vector2(0.9, -0.68), Vector2(0.75, 0.2), "", TAB_COLOR)
+	var choices: Array[String] = ["darker", "lighter", "random", "reset"]
+	for i in choices.size():
+		_add_choice(choices[i], choices[i], Vector2(-0.23 + 0.375 * i, -0.5), Vector2(0.35, 0.18))
 
 
 func _get_swatch(row: int, column: int) -> Color:
@@ -121,52 +153,41 @@ func _get_swatch(row: int, column: int) -> Color:
 
 
 func _show_settings() -> void:
-	var row := 0
+	var height := 0.5
 	for setting: String in GameSettings.CHOICES:
-		var height := 0.38 - ROW_HEIGHT * row
-		_add_text(GameSettings.TITLES[setting], Vector2(-0.9, height))
-		_add_button("- " + setting, Vector2(-0.15, height), ARROW_SIZE, "<", TAB_COLOR)
-		_add_text(_settings.get_text(setting), Vector2(0.45, height))
-		_add_button("+ " + setting, Vector2(1.05, height), ARROW_SIZE, ">", TAB_COLOR)
-		row += 1
+		_write(GameSettings.TITLES[setting].to_lower(), Vector2(-0.42, height), MIDDLING)
+		_add_choice("- " + setting, "<", Vector2(0.31, height), Vector2(0.17, 0.18))
+		_write_middle(_settings.get_text(setting).to_lower(), Vector2(0.67, height), MIDDLING)
+		_add_choice("+ " + setting, ">", Vector2(1.03, height), Vector2(0.17, 0.18))
+		height -= 0.24
 
 
 func _press(button: String) -> void:
 	var detail := button.get_slice(" ", 1)
-	if button.begins_with("tab "):
+	if button.begins_with("page "):
 		show_page(detail)
-	elif button.begins_with("key "):
-		if _code.length() < CODE_LENGTH:
-			_code += detail
-		show_page(_page)
 	elif button.begins_with("swatch "):
 		_set_color(Color.html(detail))
 	elif button.begins_with("- ") or button.begins_with("+ "):
 		_settings.move(detail, 1 if button.begins_with("+") else -1)
 		show_page(_page)
+	elif button == "fur" or button == "face":
+		_is_face = button == "face"
+		show_page(_page)
 	else:
-		_press_named(button)
+		_change_look(button)
 
 
-func _press_named(button: String) -> void:
-	if button == "CLEAR":
-		_code = ""
-		show_page(_page)
-	elif button == "JOIN":
-		if _code.length() == CODE_LENGTH:
-			join_pressed.emit(_code)
-	elif button == "FUR" or button == "FACE":
-		_is_face = button == "FACE"
-		show_page(_page)
-	elif button == "RANDOM":
+func _change_look(choice: String) -> void:
+	if choice == "random":
 		var fur := Color.from_hsv(randf(), randf_range(0.3, 0.95), randf_range(0.3, 1.0))
 		var face := Color.from_hsv(randf(), randf_range(0.0, 0.7), randf_range(0.6, 1.0))
 		_settings.set_look(PlayerLook.pack(fur, face))
-	elif button == "RESET":
+	elif choice == "reset":
 		_settings.set_look("")
 	else:
 		var color := PlayerLook.get_face(_look) if _is_face else PlayerLook.get_fur(_look)
-		var is_lighter := button == "LIGHTER"
+		var is_lighter := choice == "lighter"
 		_set_color(color.lightened(NUDGE) if is_lighter else color.darkened(NUDGE))
 
 
@@ -178,30 +199,91 @@ func _set_color(color: Color) -> void:
 		_settings.set_look(PlayerLook.pack(color, PlayerLook.match_face(color)))
 
 
-func _add_text(text: String, at: Vector2) -> Label3D:
-	var label := _add_label(text, at, 0.0024)
-	label.modulate = TEXT_COLOR
+## Typing always goes to the room code.
+func _on_key_pressed(key: String) -> void:
+	_status = ""
+	if key == "enter":
+		if _code.length() == CODE_LENGTH:
+			var code := _code
+			_code = ""
+			join_pressed.emit(code)
+		else:
+			_status = "type %d letters or numbers first" % CODE_LENGTH
+	elif key == "delete":
+		_code = _code.left(-1)
+	elif _code.length() < CODE_LENGTH:
+		_code += key
+	show_page("room")
+
+
+## Words that start at `at`.
+func _write(text: String, at: Vector2, pixel_size: float) -> void:
+	var label := _write_middle(text, at, pixel_size)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+
+
+func _write_middle(text: String, at: Vector2, pixel_size: float) -> Label3D:
+	var label := _add_label(text, at, pixel_size)
+	label.font = ComputerFont.get_font()
+	label.outline_size = 0
 	return label
 
 
-## The glowing part, which stays while the pages change.
-func _add_screen() -> void:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = SCREEN_COLOR
-	material.emission_enabled = true
-	material.emission = SCREEN_COLOR
-	material.emission_energy_multiplier = 1.5
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(SCREEN.x, SCREEN.y, 0.01)
-	var screen := MeshInstance3D.new()
-	screen.mesh = mesh
-	screen.material_override = material
-	screen.position = _raise(Vector2.ZERO, 0.002)
-	screen.rotation.y = yaw
-	add_child(screen)
+func _add_choice(choice: String, text: String, at: Vector2, size: Vector2) -> void:
+	_add_button(choice, at, size, " ", PLAIN_BUTTON)
+	_write_middle(text, at, MIDDLING)
+
+
+## The parts that stay while the pages change: screen, stand and mark.
+func _build_case() -> void:
+	add_child(make_slab(self, SCREEN, CORNER, Color.WHITE, 0.0, DEPTH))
+	var glass := SCREEN - Vector2.ONE * BORDER * 2.0
+	add_child(make_slab(self, glass, CORNER, Color.BLACK, 0.003, 0.0))
+	var bottom := -SCREEN.y * 0.5
+	_add_part(Vector2(DIVIDER, 0), Vector3(0.02, SCREEN.y - BORDER, 0.004), 0.005, Color.WHITE)
+	_add_part(Vector2(0, bottom - 0.17), Vector3(0.56, 0.36, 0.12), -0.06, Color.WHITE)
+	_add_part(Vector2(0, bottom - STAND_HEIGHT + 0.05), Vector3(1.86, 0.1, 0.4), -0.05, Color.WHITE)
+	var points := PackedVector2Array([
+		Vector2(-0.075, 0.065), Vector2(0, -0.065), Vector2(0.075, 0.065)
+	])
+	add_child(_make_shape(points, RED_MARK, Vector2(0, bottom - 0.12), 0.003, 0.0))
+	var name_label := Label3D.new()
+	name_label.text = "bloxroOS"
+	name_label.font = ComputerFont.get_font()
+	name_label.font_size = 48
+	name_label.outline_size = 0
+	name_label.modulate = Color.BLACK
+	name_label.pixel_size = 0.0017
+	name_label.position = _raise(Vector2(0, bottom - 0.27), 0.006)
+	name_label.rotation.y = yaw
+	add_child(name_label)
 	var glow := OmniLight3D.new()
-	glow.light_color = TEXT_COLOR
-	glow.light_energy = 0.7
+	glow.light_energy = 0.6
 	glow.omni_range = 4.0
 	glow.position = _raise(Vector2(0, 0.4), 1.0)
 	add_child(glow)
+
+
+func _add_part(at: Vector2, size: Vector3, height: float, color: Color) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	var part := MeshInstance3D.new()
+	part.mesh = mesh
+	part.material_override = _make_paint(color)
+	part.position = _raise(at, height)
+	part.rotation.y = yaw
+	add_child(part)
+
+
+## A rounded rectangle like the edge of an old screen, `depth` thick.
+static func make_slab(
+	panel: PokePanel, size: Vector2, corner: Vector2, color: Color, height: float, depth: float
+) -> MeshInstance3D:
+	var points := PackedVector2Array()
+	var middle := size * 0.5 - corner
+	for quarter in 4:
+		var way := Vector2(1 if quarter in [0, 3] else -1, 1 if quarter < 2 else -1)
+		for i in CORNER_STEPS + 1:
+			var angle := PI * 0.5 * (quarter + float(i) / CORNER_STEPS)
+			points.append(middle * way + corner * Vector2(cos(angle), sin(angle)))
+	return panel._make_shape(points, color, Vector2.ZERO, height, depth)

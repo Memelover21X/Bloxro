@@ -19,7 +19,8 @@ var _wanted_mode := -1
 var _lobby := Lobby.new()
 var _level: GreyboxLevel
 var _online := OnlineGame.new()
-var _computer := ComputerPanel.new()
+## One in the base and one in the lobby.
+var _computers: Array[ComputerPanel] = []
 var _settings := GameSettings.new()
 var _comfort_view := ComfortView.new()
 var _updater := Updater.new()
@@ -84,8 +85,7 @@ func _load_game() -> void:
 	_build_statue_panels()
 	_settings.load_file()
 	_settings.apply_to_player(player)
-	add_child(_computer)
-	_computer.build(_level, _settings)
+	_build_computers()
 	add_child(_update_panel)
 	_update_panel.build(_level)
 	add_child(_updater)
@@ -125,13 +125,28 @@ func _load_game() -> void:
 	_match.process_mode = Node.PROCESS_MODE_INHERIT
 	add_child(_online)
 	_online.match_needed.connect(_start_match)
-	_online.status_changed.connect(_computer.set_status)
 	_online.hosting.connect(_on_hosting)
 	_online.failed.connect(_on_connect_failed)
-	_computer.join_pressed.connect(_on_join_pressed)
+	for computer in _computers:
+		_online.status_changed.connect(computer.set_status)
+		_online.room_changed.connect(computer.set_room)
+		computer.join_pressed.connect(_on_join_pressed)
 	_exit_panel.exit_pressed.connect(_on_exit_pressed)
 	_is_loaded = true
 	_loading.close()
+
+
+func _build_computers() -> void:
+	var left_wall := Vector3(-Hub.HALF_WIDTH + 0.35, 0, 107.6)
+	var right_wall := Vector3(Lobby.HALF_WIDTH - 0.35, 0, 57.3)
+	for is_base: bool in [true, false]:
+		var computer := ComputerPanel.new()
+		add_child(computer)
+		if is_base:
+			computer.build(_level, _settings, left_wall, PI / 2.0, true)
+		else:
+			computer.build(_level, _settings, right_wall, -PI / 2.0, false)
+		_computers.append(computer)
 
 
 func _build_statue_panels() -> void:
@@ -155,6 +170,9 @@ func _on_play_pressed(mode: int, is_alone: bool) -> void:
 
 
 func _on_join_pressed(code: String) -> void:
+	if code == _online.room:
+		return
+	_online.leave()
 	_wanted_mode = -1
 	_loading.open("ROOM " + code, "Looking for your friends...")
 	_loading.set_progress(0.6, "Looking for your friends...")
@@ -267,17 +285,24 @@ func _clear_the_air() -> void:
 func _poke_panels() -> void:
 	var hands: Array[Vector3] = [player.left.body.global_position, player.right.body.global_position]
 	var was_pressed := false
-	if _match.phase == BotMatch.Phase.LOBBY:
-		was_pressed = _exit_panel.poke(hands)
-	elif _match.phase == BotMatch.Phase.HUB and not _loading.visible:
-		var panels: Array[PokePanel] = [_computer, _update_panel]
-		for statue_panel in _statue_panels:
-			panels.append(statue_panel)
-		for panel in panels:
+	if not _loading.visible:
+		for panel in _get_panels():
 			was_pressed = panel.poke(hands) or was_pressed
 	if was_pressed:
 		for is_left: bool in [true, false]:
 			_on_hand_touched(is_left, 0.6)
+
+
+## The panels in the room that the player is in.
+func _get_panels() -> Array[PokePanel]:
+	var panels: Array[PokePanel] = []
+	if _match.phase == BotMatch.Phase.LOBBY:
+		panels = [_exit_panel, _computers[1], _computers[1].keyboard]
+	elif _match.phase == BotMatch.Phase.HUB:
+		panels = [_update_panel, _computers[0], _computers[0].keyboard]
+		for statue_panel in _statue_panels:
+			panels.append(statue_panel)
+	return panels
 
 
 ## The first poke asks, in case it was an accident.
@@ -313,7 +338,8 @@ func _on_settings_changed() -> void:
 ## Shows the player's colours in the mirror and by the computer.
 func _show_look() -> void:
 	_reflection.set_look(player.look)
-	_computer.show_look(player.look)
+	for computer in _computers:
+		computer.show_look(player.look)
 
 
 func _apply_settings() -> void:

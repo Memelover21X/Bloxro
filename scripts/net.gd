@@ -3,7 +3,7 @@ extends Node
 ## The connection to the relay, which passes messages between headsets.
 
 ## `host_id` is the player whose headset runs the match.
-signal welcomed(id: int, host_id: int)
+signal welcomed(id: int, host_id: int, player_count: int)
 signal player_joined(id: int)
 signal player_left(id: int)
 signal received(from: int, message: Dictionary)
@@ -67,7 +67,8 @@ func _read(text: String) -> void:
 	match str(message.get("t", "")):
 		"welcome":
 			_why = "The connection was lost"
-			welcomed.emit(int(message["id"]), int(message["host"]))
+			var count: int = message["players"].size() + 1
+			welcomed.emit(int(message["id"]), int(message["host"]), count)
 		"joined":
 			player_joined.emit(int(message["id"]))
 		"left":

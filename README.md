@@ -92,7 +92,7 @@ surviving scores 2. The rules are in `scripts/hunt.gd`.
 ## Playing online
 
 Poke **Play** by a statue to join anyone who is looking for that game. To play with
-friends, use the **Room** page of the computer in the base. Up to 8 can play, and bots fill in when there are fewer than 4 of you.
+friends, use the **room** page of the computer in the base. Up to 8 can play, and bots fill in when there are fewer than 4 of you.
 Everyone needs the same version of the game.
 
 The first player in a room is its host, and their headset runs the match. If they
@@ -127,17 +127,20 @@ without hurting them, and hitting the brute makes it come for you.
 
 ## The computer
 
-The computer on the left wall of the base has three pages. Poke the tabs to change.
+There is a computer on the left wall of the base, and another in the lobby. Poke the menu
+on its left to change pages.
 
-- **Room**: meet friends by all typing the same 4 numbers.
-- **Colour**: pick a colour for your fur or face, make it lighter or darker, or get a
-  random one. The model beside the screen shows how you look, and other players see it
+- **room**: shows the room you are in, and how many players are there. To meet friends, all
+  type the same 5 letters or numbers on the keyboard beside it, and press **enter**.
+- **color**: pick a colour for your fur or face, make it lighter or darker, or get a
+  random one. The monkey beside the one in the base shows how you look, and other players see it
   too. Colours are stored as hexadecimal, but nobody has to type any.
-- **Settings**: turning, arm length, brightness, whether the brute can hear your voice,
+- **settings**: turning, arm length, brightness, whether the brute can hear your voice,
   and how much the edges of the view darken when you move fast. They are listed in
   `scripts/game_settings.gd`.
 
-Everything is saved for next time.
+Everything is saved for next time. The typeface is Outfit, under the Open Font License in
+`scenes/computer_font_license.txt`.
 
 ## The monkey model
 
