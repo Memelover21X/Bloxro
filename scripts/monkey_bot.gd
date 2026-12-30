@@ -354,7 +354,7 @@ func _can_climb_down(target: Vector3) -> bool:
 
 
 func _fall(delta: float) -> void:
-	velocity.y -= 9.8 * delta
+	velocity.y -= GreyboxLevel.GRAVITY * delta
 	var full_speed := velocity.length()
 	var impact := 0.0
 	var bounce := Vector3.UP
@@ -400,11 +400,21 @@ func _animate(delta: float, speed: float) -> void:
 	var right := _right_pose if _right_pose.is_finite() else _arm_swing(1.0, _gait + PI)
 	_left_offset = _left_offset.lerp(_facing() * left, ease_in)
 	_right_offset = _right_offset.lerp(_facing() * right, ease_in)
+	avatar.left_normal = _get_hand_normal(_left_offset)
+	avatar.right_normal = _get_hand_normal(_right_offset)
 	avatar.pose(
 		Transform3D(_facing(), global_position),
 		global_position + _left_offset,
 		global_position + _right_offset
 	)
+
+
+## Which way the surface that a hand is on faces, or zero.
+func _get_hand_normal(offset: Vector3) -> Vector3:
+	if mode == Mode.CLIMB:
+		return -forward()
+	var is_down := offset.y < -head_height() + 0.12 * size
+	return Vector3.UP if is_down and mode != Mode.AIR and not held else Vector3.ZERO
 
 
 func _arm_swing(side: float, angle: float) -> Vector3:

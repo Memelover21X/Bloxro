@@ -7,6 +7,7 @@ scenes/computer_font_license.txt
 scenes/main.tscn
 scenes/monkey.glb
 scenes/player.tscn
+scripts/arm_bend.gd
 scripts/arm_player.gd
 scripts/blood_art.gd
 scripts/blood_view.gd

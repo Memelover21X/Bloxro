@@ -6,10 +6,10 @@ const MAX_PLATES := 3
 const HEAL_DELAY := 8.0
 ## Someone who hurt or shoved you this recently gets credit if you die.
 const BLAME_SECONDS := 8.0
-## Hitting a surface this fast, in m/s, breaks a plate. A drop of 6.2 m does it.
-const HARD_LANDING := 11.0
-## And this breaks two: a drop of 11.5 m.
-const DEADLY_LANDING := 15.0
+## Hitting a surface this fast, in m/s, breaks a plate. A drop of 7 m does it.
+const HARD_LANDING := 9.2
+## And this breaks two: a drop of 12 m.
+const DEADLY_LANDING := 12.0
 ## Someone who was thrown has no control, so it takes much less.
 const THROWN_LANDING := 6.0
 

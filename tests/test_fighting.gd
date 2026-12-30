@@ -135,7 +135,7 @@ func _test_falling() -> void:
 func _drop_player(height: float) -> int:
 	_face_off(_victim, 5.0)
 	_player.teleport(Vector3(6, 0.75 + height, 5))
-	_hold_still(2.0, false)
+	_hold_still(2.8, false)
 	return _player.health.plates
 
 

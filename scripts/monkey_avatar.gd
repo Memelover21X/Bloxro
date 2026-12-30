@@ -21,8 +21,8 @@ class Arm:
 	var hand_parts: Array[MeshInstance3D] = []
 
 
-## Render layer for the head, so that a player's camera can skip their own.
-var head_layer := 1
+## Render layer for the head and body, so that a player's camera can skip them.
+var body_layer := 1
 ## Set these before adding the avatar to the scene.
 var fur := Color(0.5, 0.5, 0.5)
 var face := Color(0.77, 0.77, 0.77)
@@ -32,6 +32,9 @@ var is_brute := false
 var head_pose := Transform3D.IDENTITY
 var left_hand := Vector3.ZERO
 var right_hand := Vector3.ZERO
+## Set these before pose(). Which way the surface that a hand is on faces, or zero.
+var left_normal := Vector3.ZERO
+var right_normal := Vector3.ZERO
 
 var _model: MonkeyModel = null
 var _head := Node3D.new()
@@ -49,7 +52,7 @@ func _ready() -> void:
 	add_child(_torso)
 	if not is_brute:
 		_model = MonkeyModel.new()
-		_model.head_layer = head_layer
+		_model.body_layer = body_layer
 		add_child(_model)
 		_model.set_colors(fur, face)
 		_build_plates()
@@ -74,7 +77,7 @@ func pose(head: Transform3D, new_left_hand: Vector3, new_right_hand: Vector3) ->
 	var facing := Basis(across, Vector3.UP, across.cross(Vector3.UP))
 	_torso.global_transform = Transform3D(facing.scaled(Vector3.ONE * size), head.origin)
 	if _model != null:
-		_model.pose(head, facing, size, [left_hand, right_hand])
+		_model.pose(head, facing, size, [left_hand, right_hand], [left_normal, right_normal])
 		return
 	_pose_arm(_left, left_hand, head.origin, facing)
 	_pose_arm(_right, right_hand, head.origin, facing)
@@ -106,14 +109,17 @@ func set_hand_materials(left: Material, right: Material) -> void:
 
 func _pose_arm(arm: Arm, hand: Vector3, head: Vector3, facing: Basis) -> void:
 	var shoulder := head + facing * Vector3(SHOULDER_WIDTH * arm.side, -SHOULDER_DROP, 0.0) * size
-	var bend := lerpf(0.2, 0.02, clampf(shoulder.distance_to(hand) / (1.4 * size), 0.0, 1.0)) * size
-	var outward := facing * Vector3(0.6 * arm.side, 0.0, 0.8)
-	var elbow := (shoulder + hand) * 0.5 + outward * bend
+	var outward := facing * Vector3(arm.side, 0.0, 0.0)
+	var elbow := ArmBend.find_elbow(shoulder, hand, outward, facing.z, size)
 	_stretch(arm.upper, shoulder, elbow)
 	_stretch(arm.lower, elbow, hand)
 	arm.elbow.global_position = elbow
+	var fingers := hand - elbow
+	var normal := left_normal if arm.side < 0.0 else right_normal
+	if normal != Vector3.ZERO and fingers.slide(normal).length() > 0.05:
+		fingers = fingers.slide(normal)
 	arm.hand.global_transform = Transform3D(
-		_aim(hand - elbow).scaled(Vector3.ONE * size), hand
+		_aim(fingers).scaled(Vector3.ONE * size), hand
 	)
 
 
@@ -183,8 +189,8 @@ func _merge(parent: Node3D) -> void:
 		tools[material].commit(mesh)
 	var merged := MeshInstance3D.new()
 	merged.mesh = mesh
-	if parent == _head:
-		merged.layers = head_layer
+	if parent == _head or parent == _torso:
+		merged.layers = body_layer
 	parent.add_child(merged)
 
 
@@ -250,7 +256,7 @@ func _add_part(parent: Node3D, mesh: Mesh, at: Vector3, color: Color) -> MeshIns
 	part.mesh = mesh
 	part.material_override = _materials[color]
 	part.position = at
-	if parent == _head:
-		part.layers = head_layer
+	if parent == _head or parent == _torso:
+		part.layers = body_layer
 	parent.add_child(part)
 	return part

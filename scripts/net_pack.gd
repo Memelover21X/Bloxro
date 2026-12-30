@@ -17,7 +17,7 @@ static func read_vector(data: Variant, fallback := Vector3.ZERO) -> Vector3:
 	return Vector3(data[0], data[1], data[2])
 
 
-## A head and two hands.
+## A head, two hands, and the surfaces that the hands are on.
 static func pack_pose(avatar: MonkeyAvatar) -> Array:
 	var turn := avatar.head_pose.basis.get_rotation_quaternion()
 	var packed := pack_vector(avatar.head_pose.origin)
@@ -25,11 +25,13 @@ static func pack_pose(avatar: MonkeyAvatar) -> Array:
 		packed.append(snappedf(part, 0.001))
 	packed.append_array(pack_vector(avatar.left_hand - avatar.head_pose.origin))
 	packed.append_array(pack_vector(avatar.right_hand - avatar.head_pose.origin))
+	packed.append_array(pack_vector(avatar.left_normal))
+	packed.append_array(pack_vector(avatar.right_normal))
 	return packed
 
 
 static func is_pose(data: Variant) -> bool:
-	return _is_numbers(data, 13)
+	return _is_numbers(data, 19)
 
 
 static func read_head(data: Array) -> Transform3D:
@@ -42,6 +44,10 @@ static func read_head(data: Array) -> Transform3D:
 ## Hands are sent compared with the head. Nobody's arms are longer than this.
 static func read_hand(data: Array, start: int, longest: float) -> Vector3:
 	return Vector3(data[start], data[start + 1], data[start + 2]).limit_length(longest)
+
+
+static func read_normal(data: Array, start: int) -> Vector3:
+	return Vector3(data[start], data[start + 1], data[start + 2]).normalized()
 
 
 static func read_int(data: Variant, fallback := 0) -> int:

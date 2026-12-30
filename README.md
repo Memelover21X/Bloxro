@@ -107,7 +107,7 @@ A match is two rounds of 1 minute each. The last one alive wins 3 points, and ea
 
 - Everyone has three armour plates. A punch breaks one, or two if it hits the head
   or you are diving. Plates grow back after 8 seconds without damage.
-- Falling more than about 6 m breaks a plate, and 11 m breaks two. Being thrown into
+- Falling more than about 7 m breaks a plate, and 12 m breaks two. Being thrown into
   the floor or a wall also breaks one.
 - A shove doesn't hurt, but it knocks people back. If the brute then gets them,
   the kill is yours.
@@ -147,7 +147,8 @@ Everything is saved for next time. The typeface is Outfit, under the Open Font L
 Players and bots use `scenes/monkey.glb`. It is made from `art/monkey/Monkey_4k.glb` by
 `art/monkey/prepare.py`, which splits off the head and hands and lets the arms stretch.
 To change the model, replace the original, keep the same bone names, and run the script.
-`scripts/monkey_model.gd` moves the bones.
+`scripts/monkey_model.gd` moves the bones, and `scripts/arm_bend.gd` decides where the
+elbows go. Players see their own arms and hands, but not the rest of their body.
 
 ## The brute
 
@@ -167,7 +168,7 @@ how loud you are, and never records or sends anything. Set **My voice** to
 
 ## Tuning
 
-Select the root of `scenes/player.tscn` to change speeds, noise and grip time in
+Gravity is `GRAVITY` in `scripts/level.gd`. Select the root of `scenes/player.tscn` to change speeds, noise and grip time in
 the Inspector. The movement code is in `scripts/arm_player.gd`.
 
 ## Updates

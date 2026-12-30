@@ -2,8 +2,8 @@
 
 - The head, arms and hands no longer hang from their parent bones, so an arm can be
   stretched without stretching or slanting what is attached to it.
-- The mesh is split into Body, Head, LeftHand and RightHand. Players don't see their own
-  head, and their hands glow.
+- The mesh is split into Body, Head, Arms, LeftHand and RightHand. Players only see their
+  own arms and hands, and those hands glow.
 - The colours and the idle animation are left out, as the game makes its own.
 
 Usage: python3 prepare.py   (needs numpy)
@@ -140,6 +140,8 @@ def main():
                 word in name for word in ("Hand", "Index", "Middle", "Little")
             ):
                 return side + "Hand"
+        if name.endswith(("UpperArm", "LowerArm")):
+            return "Arms"
         is_head = name in ("Head", "Tongue") or name.endswith(("Ear", "Eye"))
         return "Head" if is_head else "Body"
 
@@ -160,7 +162,7 @@ def main():
         "POSITION": ("VEC3", 5126), "NORMAL": ("VEC3", 5126), "TEXCOORD_0": ("VEC2", 5126),
         "JOINTS_0": ("VEC4", 5121), "WEIGHTS_0": ("VEC4", 5126),
     }
-    for part in ("Body", "Head", "LeftHand", "RightHand"):
+    for part in ("Body", "Head", "Arms", "LeftHand", "RightHand"):
         used, corners = np.unique(triangles[triangle_parts == part], return_inverse=True)
         written = {
             name: write(attributes[name][used], *kind, 34962, name == "POSITION")

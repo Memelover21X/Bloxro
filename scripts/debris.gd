@@ -80,7 +80,7 @@ func _physics_process(delta: float) -> void:
 
 func _fly(i: int, delta: float) -> void:
 	var piece := _pieces[i]
-	_speeds[i] += Vector3.DOWN * 9.8 * delta
+	_speeds[i] += Vector3.DOWN * GreyboxLevel.GRAVITY * delta
 	var next := piece.global_position + _speeds[i] * delta
 	var hit := _find_surface(piece.global_position, next)
 	if hit.is_empty():

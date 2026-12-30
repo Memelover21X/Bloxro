@@ -11,6 +11,8 @@ const COLORS := {
 }
 ## The room reaches this far from its middle, in metres.
 const HALF_SIZE := 28.0
+## A good deal less than on Earth, which is 9.8, for bigger jumps and slower falls.
+const GRAVITY := 6.0
 const CELL := 0.5
 ## Low enough for players and friendly bots, too low for the brute.
 const CRAWL_HEIGHT := 1.3

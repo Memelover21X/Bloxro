@@ -10,7 +10,7 @@ extends RefCounted
 
 const SWING_SPEED := 2.5
 ## Falling faster than this makes a punch count as a dive, in m/s.
-const DIVE_SPEED := 8.0
+const DIVE_SPEED := 6.5
 const GRAB_SECONDS := 1.5
 const GRAB_COOLDOWN := 4.0
 const PUNCH_PUSH := 5.0
